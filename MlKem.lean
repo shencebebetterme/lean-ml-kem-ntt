@@ -7,3 +7,6 @@ import MlKem.Product
 import MlKem.Machine.Lane
 import MlKem.Machine.Barrett
 import MlKem.Machine.Montgomery
+import MlKem.Machine.Tables
+import MlKem.Machine.Butterfly
+import MlKem.Machine.Transform

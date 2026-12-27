@@ -23,3 +23,5 @@ run_cmd do
 #print axioms MlKem.ntt_eq_direct
 #print axioms MlKem.product_correct
 #print axioms MlKem.Stage.loop_eq_layer
+#print axioms MlKem.Machine.forward_direct
+#print axioms MlKem.Machine.inverse_forward
