@@ -28,10 +28,7 @@ theorem bmod32 {x : Int} (h : Fits32 x) : x.bmod (2 ^ 32) = x :=
 
 theorem toInt_lift (x : F) : (liftF x).toInt = x.val := by
   unfold liftF
-  have small : x.val < 2^16 := by omega
-  rw [BitVec.toInt_eq_toNat_of_lt, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
-  omega
+  word_exact
 
 @[simp] theorem residue_lift (x : F) : residue (liftF x) = x := by
   rw [residue, toInt_lift, Ring.intCast_natCast]

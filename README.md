@@ -116,7 +116,8 @@ layer and lane. For example, changing one packed register value reports
 `crypto_table` for finite public index identities. [Lane](MlKem/Machine/Lane.lean)
 and [Barrett](MlKem/Machine/Barrett.lean) use `word_exact` and `word_bounds`
 for signed arithmetic. [Source.Refinement](MlKem/Source/Refinement.lean)
-uses the generic encoded-fold lemma. The CI proof audit uses `#crypto_audit`.
+uses the generic encoded-fold lemma and `word_exact` to justify reading a
+zero-extended unsigned input as a signed operand. The CI proof audit uses `#crypto_audit`.
 
 [lean-crypto-automation](https://github.com/shencebebetterme/lean-crypto-automation)
 is pinned as a [local Lake dependency](vendor/lean-crypto-automation/UPSTREAM).

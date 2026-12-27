@@ -83,5 +83,50 @@ theorem mul (ha : Interval a l u) (hb : Interval b m n) :
     exact Int.max_le.mpr ⟨Int.le_trans left.upper (Int.le_max_left _ _),
       Int.le_trans right.upper (Int.le_max_right _ _)⟩
 
+/-! Natural-number intermediates are tracked in the same domain. In
+particular, subtraction on Nat truncates at zero even if the eventual target
+is a wrapped word. The word rewrite is a separate proof. -/
+section
+variable {x y i j : Nat}
+
+theorem natLt (h : x < i) : Interval (x : Int) 0 ((i : Int) - 1) :=
+  ⟨by omega, by omega⟩
+
+theorem natLe (h : x ≤ i) : Interval (x : Int) 0 (i : Int) :=
+  ⟨by omega, by omega⟩
+
+theorem natBounds (h : i ≤ x ∧ x ≤ j) : Interval (x : Int) i j :=
+  ⟨by omega, by omega⟩
+
+theorem natBoundsLt (h : i ≤ x ∧ x < j) : Interval (x : Int) i ((j : Int) - 1) :=
+  ⟨by omega, by omega⟩
+
+theorem natAdd (hx : Interval (x : Int) l u) (hy : Interval (y : Int) m n) :
+    Interval ((x + y : Nat) : Int) (l+m) (u+n) := by
+  rw [Int.natCast_add]
+  exact add hx hy
+
+theorem natSub (hx : Interval (x : Int) l u) (hy : Interval (y : Int) m n) :
+    Interval ((x - y : Nat) : Int) (max 0 (l-n)) (max 0 (u-m)) := by
+  obtain ⟨_, _⟩ := hx
+  obtain ⟨_, _⟩ := hy
+  constructor <;> omega
+
+theorem natMul (hx : Interval (x : Int) l u) (hy : Interval (y : Int) m n) :
+    Interval ((x * y : Nat) : Int)
+      (min (min (l*m) (l*n)) (min (u*m) (u*n)))
+      (max (max (l*m) (l*n)) (max (u*m) (u*n))) := by
+  rw [Int.natCast_mul]
+  exact mul hx hy
+
+theorem natDiv (hx : Interval (x : Int) l u) (pos : 0 < y) :
+    Interval ((x / y : Nat) : Int) (l / y) (u / y) := by
+  rw [Int.natCast_ediv]
+  exact ediv hx (by omega)
+
+theorem natMod (x : Nat) (pos : 0 < y) :
+    Interval ((x % y : Nat) : Int) 0 ((y : Int)-1) := natLt (Nat.mod_lt x pos)
+end
+
 end Interval
 end CryptoAutomation

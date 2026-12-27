@@ -1,4 +1,4 @@
-import Std
+import CryptoAutomation.Bounds
 
 /-!
 Word operations that arise in block codecs. Every statement is parametric
@@ -46,6 +46,21 @@ theorem digit {w t d : Nat} (hd : d ≤ t) (word : BitVec w) (j : Nat) :
       word.toNat / (2 ^ d) ^ j % 2 ^ d := by
   rw [slice hd, Nat.pow_mul]
 
+/-- Construct the mask at the destination width. The shift count must
+be strictly smaller than the word width even when all bits are wanted. -/
+theorem computed_mask {w d : Nat} (hd : d < w) :
+    ((BitVec.ofNat w 1 <<< d) - BitVec.ofNat w 1) = BitVec.ofNat w (2^d - 1) := by
+  have fit : 2^d < 2^w := Nat.pow_lt_pow_right (by decide) hd
+  have pos : 0 < 2^d := Nat.pow_pos (by decide)
+  have hu : 1 < 2^w := by omega
+  apply BitVec.eq_of_toNat_eq
+  word_exact
+
+theorem digit_computed {w t d : Nat} (hd : d < t) (word : BitVec w) (j : Nat) :
+    ((word >>> (d * j)).setWidth t &&& ((BitVec.ofNat t 1 <<< d) - BitVec.ofNat t 1)).toNat =
+      word.toNat / (2 ^ d) ^ j % (2 ^ d) := by
+  rw [computed_mask hd, digit (Nat.le_of_lt hd)]
+
 /-- Read a digit back without assumptions about surrounding high bits. -/
 theorem read_insert {w t i d x : Nat} {a : BitVec w}
     (ha : a.toNat < 2 ^ i) (hx : x < 2 ^ d) (space : i + d ≤ w) (hd : d ≤ t) :
@@ -62,5 +77,7 @@ macro "word_pack" : tactic =>
   `(tactic| first
     | ((with_reducible apply CryptoAutomation.Packing.read_insert) <;> first | assumption | omega)
     | ((with_reducible apply CryptoAutomation.Packing.insert) <;> first | assumption | omega)
+    | ((with_reducible apply CryptoAutomation.Packing.computed_mask) <;> omega)
+    | ((with_reducible apply CryptoAutomation.Packing.digit_computed) <;> omega)
     | ((with_reducible apply CryptoAutomation.Packing.digit) <;> omega)
     | ((with_reducible apply CryptoAutomation.Packing.slice) <;> omega))

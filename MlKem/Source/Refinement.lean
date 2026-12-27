@@ -81,9 +81,9 @@ theorem inverse_correct (x : Poly) : inverse (load x) = load (intt x) := by
 right operand is signed. On canonical inputs the extensions agree. -/
 theorem unsigned_left (x : MlKem.F) :
     Product.extend_u16 (liftF x) = (liftF x).signExtend 32 := by
-  have hm : (liftF x).msb = false := by
-    simp [BitVec.msb_eq_toInt, toInt_lift]
-  exact (BitVec.signExtend_eq_setWidth_of_msb_false hm).symm
+  unfold Product.extend_u16 liftF
+  apply BitVec.eq_of_toInt_eq
+  word_exact
 
 def accumStep (i : Nat) (v : I32 × I32) (p : Lanes × Lanes) : I32 × I32 :=
   let a := coord p.1 i
