@@ -1,0 +1,93 @@
+# RustCrypto ML-KEM NTT in Lean 4
+
+[![Verification](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml)
+[中文导读](docs/zh.md) · [Rust correspondence](docs/source.md) · [Proof guide](docs/proof.md) · [FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf)
+
+**For every pair of 256-coefficient polynomials, the modeled RustCrypto
+pipeline computes their schoolbook product modulo $X^{256}+1$ and 3329.**
+This includes the forward and inverse transforms, Montgomery arithmetic,
+prepared base-case multiplication and the AVX2 shuffle network. Lean checks
+separate theorems for the portable and packed paths.
+
+Start with [the end-to-end proofs](MlKem/Source/Refinement.lean) and
+[the independent coefficient formula](MlKem/Product.lean).
+The following is the portable statement in `MlKem.Source`.
+
+```lean
+theorem product_correct (a b : Poly) :
+    inverse (multiply (forward (load a)) (forward (load b))) =
+      load (schoolbook a b)
+```
+
+`Poly` contains 256 arbitrary elements of `Fin 3329`. The left side operates
+on 16- and 32-bit words. The right side is a signed convolution with
+wraparound. The [AVX2 statement](MlKem/Source/Refinement.lean) substitutes a
+separate register layout and a different inverse reduction schedule.
+A second result, `Source.accumulate_correct`, handles every list of up to
+four polynomial pairs.
+
+## How close is the proof to Rust?
+
+[Selected Rust bodies](MlKem/Source/Generated.lean) are generated directly from
+the hash-pinned `ml-kem 0.3.8` and `module-lattice 0.2.7` archives. A small
+[Lean grammar](MlKem/Source/Syntax.lean) interprets their casts, shifts,
+assignments and lane arithmetic. Handwritten models supply array loops,
+table construction and register routing. CI regenerates the quotations and
+checks executable traces from the original crates.
+
+The theorems are about the resulting Lean terms. The [correspondence
+map](docs/source.md) lists the manual steps and unverified boundary, including
+the extractor, runtime dispatch, memory operations, compiler, NEON and timing.
+This repository addresses functional correctness of the transform and product.
+
+## Reproduce
+
+With [elan](https://github.com/leanprover/elan), [rustup](https://rustup.rs/)
+and Python 3.10 or newer on Linux, run one of the following commands. Lean
+4.35.0 and Rust 1.94.0 are pinned. The Lean library depends only on the bundled
+toolchain.
+
+```sh
+scripts/check.sh --lean   # build, regressions, axiom audit, leanchecker and Nanoda
+scripts/check.sh          # also regenerate and compare 67 Rust records
+scripts/check.sh --all    # run the complete 759-record CI suite
+```
+
+The first command needs no Rust installation or crate downloads. The other
+two use Cargo's locked dependencies and prepare instrumented copies in
+`.build/`. Only deterministic public test data is used.
+
+| Full suite | Records | Independent comparison |
+|---|---:|---|
+| Roots and Montgomery constants | 1 | Powers, inverse multiples, gamma and scale |
+| Forward and inverse | 588 | Six edge inputs, all 256 basis vectors and 32 samples in each direction |
+| Multiply-accumulate | 136 | 34 input families at each of K = 1, 2, 3, 4 |
+| Negacyclic products | 34 | Schoolbook convolution including $X^{255}X=-1$ |
+
+This covers **1,053,696 signed intermediate values per available backend**.
+The portable trace is mandatory. AVX2 is captured on CPUs that support it.
+The Lean AVX2 model is evaluated on every host. A successful AVX2 run prints
+
+```text
+Matched 759 records, 1053696 portable and 1053696 AVX2 signed stage lanes.
+```
+
+[Negative controls](tests/negative.py) deliberately alter one coefficient,
+drop a record and repeat a label. A mismatch identifies the case, direction,
+layer and lane. For example, changing one packed register value reports
+`fwd/zero AVX2 len=2 lane 31`.
+
+## Review in five minutes
+
+1. [Read a quoted inverse butterfly](MlKem/Source/Generated.lean) and
+   [follow its refinement](MlKem/Source/Refinement.lean). The original first
+   operand must survive the first write.
+2. [Inspect the stage invariant](MlKem/InPlace.lean). Already processed
+   pairs carry their final values. All later pairs still have their inputs.
+3. [Check the AVX2 midpoint](MlKem/AVX2/Transform.lean). One signed reduction
+   between short and long stages gives strict bounds of 26,632 and 26,640.
+4. [Follow the algebra](docs/proof.md) from the direct evaluation formula to
+   the sign at degree 256.
+5. [Run the independent kernel](scripts/check.sh) and inspect the
+   [axiom allowlist](tests/nanoda.json). CI accepts only `propext`,
+   `Quot.sound` and `Classical.choice` in the exported proofs.
