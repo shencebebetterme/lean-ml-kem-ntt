@@ -29,8 +29,12 @@ four polynomial pairs.
 ## Why do 1643 and −1686 both pass?
 
 Open `docs/trace/index.html` in a local checkout to [inspect the recorded
-trace](docs/trace/). The third inverse butterfly layer leaves 61 different
-signed words in the two backends for this input. At coefficient 37, AVX2
+trace](docs/trace/). To take the demo to an interview, run
+`python3 scripts/bundle.py` and open `.build/ntt-explorer.html` offline.
+That single file includes the recorded data, with no build or server required.
+
+The third inverse butterfly layer leaves 61 different signed words in the
+two backends for this input. At coefficient 37, AVX2
 keeps the sum −1686 while the portable path reduces it to 1643. Both
 represent the same field element. Each also matches its own Lean model
 bit for bit. Select another cell to see its physical address and inputs.
@@ -68,7 +72,7 @@ snapshot of the automation library.
 scripts/check.sh --lean   # build, regressions, axiom audit, leanchecker and Nanoda
 scripts/check.sh          # also regenerate and compare 67 Rust records
 scripts/check.sh --all    # run the complete 759-record suite and replay the viewer data
-node --test tests/trace.mjs  # optional locally, tests the viewer math with Node 20+
+node --test tests/trace.mjs  # optional locally, checks the math and bundle with Node 20+
 ```
 
 The first command needs no Rust installation or crate downloads. The other

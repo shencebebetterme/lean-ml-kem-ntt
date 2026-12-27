@@ -10,7 +10,8 @@ async function exercise(browser, width, height, locale, colorScheme) {
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", c => { if (c.type() === "error") errors.push(c.text()); });
-  await page.goto(pathToFileURL(resolve(__dirname, "../docs/trace/index.html")).href);
+  const file = process.env.VIEWER_FILE || resolve(__dirname, "../docs/trace/index.html");
+  await page.goto(pathToFileURL(file).href);
   const at = selector => page.locator(selector);
   const fits = async () => {
     assert.deepEqual(errors, []);

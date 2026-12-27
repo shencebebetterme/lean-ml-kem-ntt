@@ -4,6 +4,13 @@ Open [index.html](index.html) from a local checkout. All assets load from the
 same directory. No build, package install, server or AVX2 host is needed to
 inspect the recorded data. Use the language button for 中文.
 
+For a single portable copy, run `python3 scripts/bundle.py` from the
+repository root. Open `.build/ntt-explorer.html` or copy just that file
+to another machine. Pass a different destination as the command's only
+argument if needed. The [bundler](../../scripts/bundle.py) embeds the exact
+assets from this directory. The offline content policy permits each script
+by its digest. No external fonts, scripts, styles or data are loaded.
+
 ## Reproduce the first observation
 
 1. Start with **Sample 0**, **Inverse**, **Stage 3**, coefficient **37**.
@@ -63,5 +70,6 @@ altered lane even on machines that support AVX2.
 Core and a local Chromium executable. With `playwright-core` available to
 Node and `CHROMIUM_PATH` set to the browser, run `node tests/browser.cjs`.
 It exercises offline navigation at five widths in both languages and color
-schemes. To refresh the README screenshot, set
+schemes. Set `VIEWER_FILE=.build/ntt-explorer.html` to test a bundled copy.
+To refresh the README screenshot, set
 `PREVIEW_PNG=docs/trace/preview.png` for that command.
