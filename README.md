@@ -1,7 +1,7 @@
 # RustCrypto ML-KEM NTT in Lean 4
 
 [![Verification](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Rust correspondence](docs/source.md) · [Proof guide](docs/proof.md) · [FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf)
+[中文导读](docs/zh.md) · [Offline explorer](docs/trace/) · [Rust correspondence](docs/source.md) · [Proof guide](docs/proof.md) · [FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf)
 
 **For every pair of 256-coefficient polynomials, the modeled RustCrypto
 pipeline computes their schoolbook product modulo $X^{256}+1$ and 3329.**
@@ -25,6 +25,17 @@ wraparound. The [AVX2 statement](MlKem/Source/Refinement.lean) substitutes a
 separate register layout and a different inverse reduction schedule.
 A second result, `Source.accumulate_correct`, handles every list of up to
 four polynomial pairs.
+
+## Why do 1643 and −1686 both pass?
+
+Open `docs/trace/index.html` in a local checkout to [inspect the recorded
+trace](docs/trace/). The third inverse butterfly layer leaves 61 different
+signed words in the two backends for this input. At coefficient 37, AVX2
+keeps the sum −1686 while the portable path reduces it to 1643. Both
+represent the same field element. Each also matches its own Lean model
+bit for bit. Select another cell to see its physical address and inputs.
+
+[![Inverse stage 3, coefficient 37, at register 2 lane 5](docs/trace/preview.png)](docs/trace/)
 
 ## How close is the proof to Rust?
 
@@ -50,11 +61,12 @@ snapshot of the automation library.
 ```sh
 scripts/check.sh --lean   # build, regressions, axiom audit, leanchecker and Nanoda
 scripts/check.sh          # also regenerate and compare 67 Rust records
-scripts/check.sh --all    # run the complete 759-record CI suite
+scripts/check.sh --all    # run the complete 759-record suite and replay the viewer data
+node --test tests/trace.mjs  # optional locally, tests the viewer math with Node 20+
 ```
 
 The first command needs no Rust installation or crate downloads. The other
-two use Cargo's locked dependencies and prepare instrumented copies in
+two shell commands use Cargo's locked dependencies and prepare instrumented copies in
 `.build/`. Only deterministic public test data is used.
 
 | Full suite | Records | Independent comparison |

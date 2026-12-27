@@ -20,3 +20,5 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: Check proofs, source quotations and all Rust stage traces
         run: scripts/check.sh --all
+      - name: Check viewer layout and all displayed butterfly identities
+        run: node --test tests/trace.mjs

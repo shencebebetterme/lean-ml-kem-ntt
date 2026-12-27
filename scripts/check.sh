@@ -34,6 +34,7 @@ cargo build --locked --release --manifest-path interop/Cargo.toml
 oracle=interop/target/release/ntt-oracle
 if [[ ${1:-} == --all ]]; then
     "$oracle" --all | .lake/build/bin/compare --all
+    python3 scripts/trace.py --check
 else
     "$oracle" | .lake/build/bin/compare
 fi

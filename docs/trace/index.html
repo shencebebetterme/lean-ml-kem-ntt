@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+  <title>NTT lane explorer · RustCrypto ML-KEM</title>
+  <link href="style.css" rel="stylesheet">
+  <script defer src="data.js"></script>
+  <script defer src="layout.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">
+        <svg width="33" height="26" viewBox="0 0 33 26" aria-hidden="true">
+          <path d="M4 4H29L4 22H29L4 4Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          <circle cx="4" cy="4" r="3.5"/><circle cx="29" cy="4" r="3.5"/>
+          <circle cx="4" cy="22" r="3.5"/><circle cx="29" cy="22" r="3.5"/>
+        </svg>
+        RustCrypto <span>/</span> ML-KEM
+      </div>
+      <button id="language" class="text-button" type="button">中文</button>
+    </header>
+    <section class="lead">
+      <div>
+        <h1 data-i18n="title">NTT lane explorer</h1>
+        <p data-i18n="intro">Compare Rust and Lean at each of the seven butterfly layers.</p>
+      </div>
+      <div class="settings">
+        <label>
+          <span data-i18n="input">Input</span>
+          <select id="input">
+            <option value="sample-0" data-i18n="sample">Sample 0</option>
+            <option value="ramp" data-i18n="ramp">Ramp</option>
+            <option value="basis-255">X²⁵⁵</option>
+            <option value="max" data-i18n="max">All 3328</option>
+          </select>
+        </label>
+        <fieldset>
+          <legend data-i18n="direction">Direction</legend>
+          <div class="switch">
+            <button type="button" data-direction="fwd" data-i18n="forward">Forward</button>
+            <button type="button" data-direction="inv" data-i18n="inverse">Inverse</button>
+          </div>
+        </fieldset>
+      </div>
+    </section>
+    <nav id="stages" aria-label="Transform stages"></nav>
+    <noscript>Enable JavaScript to inspect the bundled trace.</noscript>
+    <div class="panels">
+      <section class="panel matrix">
+        <div class="heading">
+          <h2 data-i18n="registers">AVX2 registers</h2>
+          <span id="matched" aria-live="polite"></span>
+        </div>
+        <p data-i18n="instructions">Each cell shows the coefficient index. Choose a cell to inspect its value.</p>
+        <div class="switch halves">
+          <button type="button" data-half="0"></button>
+          <button type="button" data-half="1"></button>
+        </div>
+        <div class="matrix-body">
+          <table id="grid" aria-label="AVX2 registers and lanes"></table>
+        </div>
+        <div class="legend">
+          <span><i class="under"></i><span data-i18n="negative">Negative</span></span>
+          <span><i class="over"></i><span data-i18n="positive">Positive</span></span>
+          <span><i class="focus"></i><span data-i18n="selected">Selected</span></span>
+          <span><i class="paired"></i><span data-i18n="paired">Paired</span></span>
+        </div>
+      </section>
+      <section class="panel inspect">
+        <div class="heading">
+          <h2><label for="slot" data-i18n="coefficient">Coefficient</label></h2>
+          <div class="stepper">
+            <button id="prev" type="button" aria-label="Previous coefficient">−</button>
+            <input type="number" inputmode="numeric" id="slot" min="0" max="255" step="1" value="37">
+            <button id="next" type="button" aria-label="Next coefficient">+</button>
+          </div>
+        </div>
+        <p id="address" class="mono" aria-live="polite"></p>
+        <table class="values">
+          <thead>
+            <tr><th scope="col" data-i18n="backend">Backend</th><th scope="col">Rust</th><th scope="col">Lean</th><th scope="col">mod q</th></tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row" data-i18n="portable">Portable</th><td id="port"></td><td id="portLean"></td><td id="portMod"></td></tr>
+            <tr><th scope="row">AVX2</th><td id="packed"></td><td id="packedLean"></td><td id="packedMod"></td></tr>
+          </tbody>
+        </table>
+        <p id="explain" aria-live="polite"></p>
+        <div class="butterfly">
+          <h3 data-i18n="butterfly">AVX2 butterfly</h3>
+          <div id="wiring">
+            <div class="stack">
+              <div class="wire"><span id="aLabel"></span><b id="a"></b></div>
+              <div class="wire"><span id="bLabel"></span><b id="b"></b></div>
+            </div>
+            <svg viewBox="0 0 100 114" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 24H100 M0 90C47 90 53 24 100 24" class="to-lo"/>
+              <path d="M0 90H100 M0 24C47 24 53 90 100 90" class="to-hi"/>
+            </svg>
+            <div class="stack">
+              <div id="lo" class="wire"><span id="xLabel"></span><b id="x"></b></div>
+              <div id="hi" class="wire"><span id="yLabel"></span><b id="y"></b></div>
+            </div>
+          </div>
+          <div class="twiddle mono"><span id="zeta"></span><span id="mont"></span></div>
+          <p id="operation"></p>
+        </div>
+        <div class="result">
+          <span data-i18n="result">Final coefficient</span>
+          <strong id="final"></strong>
+        </div>
+      </section>
+    </div>
+    <footer>
+      <span>ml-kem 0.3.8 · module-lattice 0.2.7 · Lean 4.35.0</span>
+      <span data-i18n="provenance">Recorded Rust traces · q = 3329 · 256 coefficients</span>
+    </footer>
+  </main>
+</body>
+</html>

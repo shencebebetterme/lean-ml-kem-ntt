@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
 """Check that malformed traces fail at the intended gate, including lane order."""
 
+import json
 import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from scripts.trace import DATA, check_capture
+
 ORACLE = ROOT / "interop/target/release/ntt-oracle"
 CHECKER = ROOT / ".lake/build/bin/compare"
 
@@ -48,9 +53,21 @@ def main():
             if fields[0] in ("fwd", "inv"):
                 fields = fields[:10] + fields[-1:]
             portable.append(" ".join(fields))
-        subprocess.run(
-            [CHECKER], text=True, check=True, input="\n".join(portable) + "\n", timeout=60
+        report = subprocess.check_output(
+            [CHECKER, "--viewer"], text=True, input="\n".join(portable) + "\n", timeout=60
         )
+        check_capture(json.loads(report), DATA.read_text())
+        # No measured SIMD lanes are present here. A changed model must still fail.
+        altered = json.loads(report)
+        altered["records"][0]["avx2Lean"][0][0] += 1
+        try:
+            check_capture(altered, DATA.read_text())
+        except ValueError as exc:
+            if "saved SIMD mismatch" not in str(exc):
+                raise
+            print(f"Rejected at {exc}")
+        else:
+            raise RuntimeError("accepted inconsistent historical SIMD data")
 
 
 if __name__ == "__main__":

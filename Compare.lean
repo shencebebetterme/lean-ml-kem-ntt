@@ -1,9 +1,11 @@
+import Lean.Data.Json
 import MlKem
 
 /-! Streaming comparison of signed portable and packed AVX2 stages, dispatch outputs and Lean.
 The coverage manifest is independent of the Rust emitter. -/
 
 open MlKem MlKem.Machine
+open Lean (Json toJson)
 
 private def csv (s : String) : IO (List Int) := do
   (s.splitOn ",").mapM fun field => do
@@ -35,17 +37,22 @@ private def tables (args : List String) : IO Unit := do
   expect "gamma" ((List.range 128).map (fun i => Int.ofNat (baseFactor i).val)) gs
   expect "scales" ([mont invScale, mont invScale * qinv, qinv, mont 65536].map (·.toInt)) scales
 
-private def transform (label : String) (inv avx2 : Bool) (args : List String) : IO Unit := do
+/-- The optional viewer export records both sets of values while validating
+the stream. Output is emitted only once the complete manifest has passed. -/
+private def transform (label : String) (inv avx2 capture : Bool) (args : List String) :
+    IO (Option Json) := do
   let x :: tail := args | throw (IO.userError "missing polynomial")
   let some answer := tail.getLast? | throw (IO.userError "missing result")
   let n := if avx2 then 15 else 8
   unless tail.length == n do throw (IO.userError s!"{label} expected {n} output fields")
   let p ← input x
+  let mut portable : Array Json := #[]
   let mut v := load p
   for s in (if inv then schedule.reverse else schedule), row in tail.dropLast do
     let op := if inv then inverseOp s else forwardOp s
     v := s.loop op v 128
     expect s!"{label} len={s.len}" (signed v) row
+    if capture then portable := portable.push (toJson (signed v))
   let packed := if inv then AVX2.inverseTrace (load p) else AVX2.forwardTrace (load p)
   if avx2 then
     for s in (if inv then schedule.reverse else schedule), row in (tail.drop 7).dropLast,
@@ -61,6 +68,28 @@ private def transform (label : String) (inv avx2 : Bool) (args : List String) : 
   let spec := if inv then intt p else direct p
   expect (label ++ " machine") (unsigned word) answer
   expect (label ++ " spec") (unsigned (load spec)) answer
+  unless capture do return none
+  let observed ← (tail.take 7).mapM csv
+  let registers ← ((tail.drop 7).dropLast).mapM csv
+  let midpoint := if inv then
+      toJson (signed ((AVX2.permute AVX2.halves packed[2]).map barrett))
+    else Json.null
+  return some <| Json.mkObj [
+    ("label", toJson label), ("input", toJson (← csv x)),
+    ("portableRust", toJson observed), ("portableLean", .arr portable),
+    ("avx2Rust", if avx2 then toJson registers else .null),
+    ("avx2Lean", toJson (packed.toList.map signed)), ("midpointLean", midpoint),
+    ("canonicalRust", toJson (← csv answer)), ("canonicalLean", toJson (unsigned (load spec)))]
+
+private def viewerData (records : Array Json) : Json :=
+  let lanes := List.range 256
+  let route (p : AVX2.Perm) := toJson (lanes.map p)
+  Json.mkObj [
+    ("version", toJson 1), ("records", .arr records),
+    ("packed2", route AVX2.packed2), ("packed4", route AVX2.packed4),
+    ("packed8", route AVX2.packed8),
+    ("twiddles", toJson ((List.range 128).map fun i => (factor i).val)),
+    ("montgomery", toJson ((List.range 128).map fun i => (mont (factor i)).toInt))]
 
 private def mac (label : String) (k : Nat) (args : List String) : IO Unit := do
   let some answer := args.getLast? | throw (IO.userError "missing sum")
@@ -94,7 +123,9 @@ private def expected (all : Bool) : List String :=
 
 def main (args : List String) : IO Unit := do
   let all := args == ["--all"]
-  unless args.isEmpty || all do throw (IO.userError "usage: compare [--all]")
+  let viewer := args == ["--viewer"]
+  unless args.isEmpty || all || viewer do throw (IO.userError "usage: compare [--all|--viewer]")
+  let mut records := #[]
   let stdin ← IO.getStdin
   let avx2 ← match (← stdin.getLine).trimAscii.toString with
     | "ntt-v1 avx2=true" => pure true
@@ -113,12 +144,17 @@ def main (args : List String) : IO Unit := do
     match kind with
     | "tables" => tables fields
     | "fwd" | "inv" =>
-      transform label (kind == "inv") avx2 fields
+      let capture := viewer && ["sample-0", "basis-255", "ramp", "max"].contains name
+      if let some row ← transform label (kind == "inv") avx2 capture fields then
+        records := records.push row
       stages := stages + 7
     | "conv" => convolution label fields
     | _ =>
       let some k := (kind.drop 3).toString.toNat? | throw (IO.userError s!"bad kind {kind}")
       mac label k fields
   if let label :: _ := missing then throw (IO.userError s!"missing {label}")
+  if viewer then
+    IO.println (viewerData records).compress
+    return
   let packed := if avx2 then stages * 256 else 0
   IO.println s!"Matched {(expected all).length} records, {stages * 256} portable and {packed} AVX2 signed stage lanes."
