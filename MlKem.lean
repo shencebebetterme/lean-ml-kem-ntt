@@ -4,3 +4,6 @@ import MlKem.Transform
 import MlKem.Evaluation
 import MlKem.Shift
 import MlKem.Product
+import MlKem.Machine.Lane
+import MlKem.Machine.Barrett
+import MlKem.Machine.Montgomery
