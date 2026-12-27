@@ -59,7 +59,7 @@ private def checkTable : TacticM Unit := withMainContext do
   catch e =>
     let failure ← try firstFailure certificate catch _ => pure none
     if let some row := failure then
-      throwError "crypto_table failed at row {row}"
+      throwError (MessageData.tagged `CryptoAutomation.tableFailure m!"crypto_table failed at row {row}")
     throw e
 
 /-- Prove a closed finite table by kernel reduction. Reports the first

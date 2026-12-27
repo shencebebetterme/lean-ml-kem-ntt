@@ -107,6 +107,7 @@ layer and lane. For example, changing one packed register value reports
 `fwd/zero AVX2 len=2 lane 31`. A second [set of controls](tests/source.py)
 checks ten edits in memory before any instrumentation. Changing an AVX2
 selector from `0x20` to `0x21` must fail the Lean routing proof at lane zero.
+The shared command `#crypto_reject table 0` checks the diagnostic tag and row.
 
 ## Review in five minutes
 

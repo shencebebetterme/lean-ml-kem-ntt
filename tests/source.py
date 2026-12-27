@@ -26,37 +26,35 @@ def check_proofs(generated, theorem=None):
     imports = ("import CryptoAutomation.Sequence\nimport MlKem.Machine.Product\n"
                "import MlKem.AVX2.Trace\n")
     proofs = "\n".join(re.sub(r"^import .+\n", "", p.read_text(), flags=re.M) for p in files)
-    text = imports + generated + "\n" + proofs
+    if theorem:
+        # Compile only through the intended theorem. Lean restores its
+        # command state after the check, so the theorem cannot leak.
+        mode = {
+            "forwardPair_eq": "reflexivity",
+            "step_eq": "reflexivity",
+            "origins": "table 0",
+            "forwardProgram_eq": "unsolved",
+            "inverseProgram_eq": "unsolved",
+        }[theorem]
+        header = f"theorem {theorem} "
+        if proofs.count(header) != 1:
+            raise ValueError(f"ambiguous proof target: {theorem}")
+        name = proofs.index(header)
+        start = proofs.rindex("/--", 0, name) if proofs[:name].rstrip().endswith("-/") else name
+        end = proofs.index("\n\n", name)
+        proofs = proofs[:start] + f"#crypto_reject {mode} in\n" + proofs[start:end] + "\n"
+    text = "import CryptoAutomation.Negative\n" + imports + generated + "\n" + proofs
     run = subprocess.run(
         ["lake", "env", "lean", "-DwarningAsError=true", "--stdin"], cwd=ROOT, input=text,
         text=True, capture_output=True, timeout=100
     )
     report = run.stdout + run.stderr
-    if theorem is None:
-        if run.returncode:
-            raise RuntimeError("the unmodified control did not compile:\n" + report)
-        return
-    start = text.index("theorem " + theorem + " ")
-    # Lean attaches declaration errors to the start of the doc comment.
-    lo = text.count("\n", 0, text.rindex("\n\n", 0, start) + 2) + 1
-    hi = text.count("\n", 0, text.index("\n\n", start)) + 1
-    lines = [int(pos) for pos in re.findall(r":(\d+):\d+: error", report)]
-    bad = ("timeout", "heartbeats", "unknown constant", "stack overflow", "recursion depth",
-           "unused", "panic", "unknown identifier", "missing cases")
-    if any(msg in report for msg in bad):
-        raise RuntimeError(f"unexpected elaboration failure in {theorem}:\n{report[:1500]}")
-    if run.returncode != 1 or not lines or not all(lo <= pos <= hi for pos in lines):
-        raise RuntimeError(f"expected failure only at {theorem}, got:\n{report[:2000]}")
-    diagnostic = {
-        "forwardPair_eq": "Not a definitional equality",
-        "step_eq": "Not a definitional equality",
-        "origins": "crypto_table failed at row 0",
-        "forwardProgram_eq": "unsolved goals",
-        "inverseProgram_eq": "unsolved goals",
-    }[theorem]
-    if f"error: {diagnostic}" not in report:
-        raise RuntimeError(f"expected {diagnostic!r} in {theorem}:\n{report[:1200]}")
-    print(f"Changed quotation rejected by {theorem}.")
+    if run.returncode:
+        raise RuntimeError(f"unexpected error checking {theorem or 'baseline'}:\n{report[:2000]}")
+    if theorem:
+        if report.count("Checked expected failure (") != 1:
+            raise RuntimeError(f"missing Lean diagnostic for {theorem}:\n{report[:1200]}")
+        print(f"Changed quotation rejected by {theorem}.")
 
 
 def main():

@@ -45,7 +45,7 @@ def inverseOp (s : Stage) (b : Nat) (p : I16 × I16) :=
 
 /-- Check the scalar assignments before instantiating the power table. -/
 theorem forwardPair_eq (a b z zq q : I16) :
-    forwardPair a b z zq q = (a + fqmul b z zq q, a - fqmul b z zq q) := rfl
+    forwardPair a b z zq q = (a + fqmul b z zq q, a - fqmul b z zq q) := by rfl
 
 theorem forwardOp_eq : forwardOp = Machine.forwardOp := by
   funext s b p
@@ -106,7 +106,7 @@ def accumStep (i : Nat) (v : I32 × I32) (p : Lanes × Lanes) : I32 × I32 :=
 theorem step_eq (c0 c1 : I32) (a b x y g : I16) :
     Product.step c0 c1 a b x y g =
       (c0 + (Product.extend_u16 a * x.signExtend 32 + Product.extend_u16 b * g.signExtend 32),
-       c1 + (Product.extend_u16 a * y.signExtend 32 + Product.extend_u16 b * x.signExtend 32)) := rfl
+       c1 + (Product.extend_u16 a * y.signExtend 32 + Product.extend_u16 b * x.signExtend 32)) := by rfl
 
 theorem accumStep_eq {i : Nat} (hi : i < 128) (v : I32 × I32) (p : Poly × Poly) :
     accumStep i v (loadPair p) = Machine.accumStep i v (loadPair p) := by

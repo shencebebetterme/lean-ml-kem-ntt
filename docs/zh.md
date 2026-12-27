@@ -70,4 +70,6 @@ Nanoda 内核重放关键结论。第二条还会重建 Rust 源码片段和运�
 
 运行 `python3 tests/source.py --proof-tests` 可以重做十项源码变更测试。
 其中五项在提取阶段被拒绝，另外五项分别在蝶形、乘加、重排位置、正变换
-和逆变换的定理处失败。测试会先重新编译未经改动的对照组，并排除超时。
+和逆变换的定理处失败。测试会先重新编译未经改动的对照组，再由共用库的
+[`#crypto_reject`](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean)
+核对每一项失败的类别，并排除超时、编译错误和意外成功。

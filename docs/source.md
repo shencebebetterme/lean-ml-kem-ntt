@@ -14,7 +14,7 @@ separate unpacked copies. The extractor never reads its instrumented output.
 
 ```sh
 python3 scripts/extract.py --check
-lake build MlKem.Source.Refinement
+lake build MlKem.Source.Refinement +CryptoAutomation.Negative
 python3 tests/source.py --proof-tests
 ```
 
@@ -27,10 +27,13 @@ two pinned archives.
 [The source controls](../tests/source.py) modify isolated strings after the
 archive check. Five structural edits must stop extraction. Five other edits
 must reach Lean and fail at the intended theorem. The test elaborates the
-unmodified baseline first. It fails if a changed case times out, breaks a
-different declaration or unexpectedly succeeds. The two program checks
-must produce unreconciled routing goals. Resource limits and unrelated
-diagnostics are rejected.
+unmodified baseline first. Each modified input is compiled through the
+target theorem with the shared [`#crypto_reject` command](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean).
+The command discards that declaration after inspecting its diagnostics.
+The two program checks must leave unsolved routing goals. The scalar checks
+must exhibit a definitional mismatch, and the table check must have the
+expected tag and row. A timeout, unrelated error or unexpected success
+fails the test.
 
 | Rust edit preserved by extraction | Expected proof failure |
 |---|---|

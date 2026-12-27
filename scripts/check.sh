@@ -8,7 +8,7 @@ case "${1:-}" in
 esac
 
 (cd vendor/lean-crypto-automation && sha256sum --quiet -c SHA256SUMS)
-lake build MlKem +CryptoAutomation.Audit
+lake build MlKem +CryptoAutomation.Audit +CryptoAutomation.Negative
 lake env lean -DwarningAsError=true tests/Smoke.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
 lake env leanchecker MlKem
