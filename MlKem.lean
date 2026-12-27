@@ -12,3 +12,7 @@ import MlKem.Machine.Butterfly
 import MlKem.Machine.Transform
 import MlKem.Machine.Accumulator
 import MlKem.Machine.Product
+import MlKem.AVX2.Shuffle
+import MlKem.AVX2.Routing
+import MlKem.AVX2.Network
+import MlKem.AVX2.Transform

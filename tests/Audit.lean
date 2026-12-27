@@ -27,3 +27,5 @@ run_cmd do
 #print axioms MlKem.Machine.inverse_forward
 #print axioms MlKem.Machine.product_correct
 #print axioms MlKem.Machine.accumulate_correct
+#print axioms MlKem.AVX2.forward_direct
+#print axioms MlKem.AVX2.inverse_portable
