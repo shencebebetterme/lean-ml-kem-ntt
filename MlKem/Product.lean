@@ -26,20 +26,20 @@ theorem schoolbook_coeff (a b : Poly) {i : Nat} (hi : i < 256) :
 def baseMul (g : F) (p q : F × F) : F × F :=
   (p.1*q.1 + g*p.2*q.2, p.1*q.2 + p.2*q.1)
 
-def coord (x : Poly) (i : Nat) := (read x (2*i), read x (2*i+1))
+def coord {α : Type} [Inhabited α] (x : Buffer α) (i : Nat) := (read x (2*i), read x (2*i+1))
 
-def assemble (f : Nat → F × F) : Poly :=
+def assemble {α : Type} (f : Nat → α × α) : Buffer α :=
   Vector.ofFn fun j =>
     let v := f (j.val / 2)
     if j.val % 2 = 0 then v.1 else v.2
 
-theorem assemble_coord (f : Nat → F × F) {i : Nat} (hi : i < 128) :
+theorem assemble_coord {α : Type} [Inhabited α] (f : Nat → α × α) {i : Nat} (hi : i < 128) :
     coord (assemble f) i = f i := by
   unfold coord assemble
   rw [read_get _ (by omega), read_get _ (by omega), Vector.getElem_ofFn, Vector.getElem_ofFn]
   simp [Nat.mul_add_div (by decide : 2 > 0), Nat.mul_div_cancel_left _ (by decide : 0 < 2)]
 
-theorem coord_ext {x y : Poly} (h : ∀ i, i < 128 → coord x i = coord y i) : x = y := by
+theorem coord_ext {α : Type} [Inhabited α] {x y : Buffer α} (h : ∀ i, i < 128 → coord x i = coord y i) : x = y := by
   apply buffer_ext
   intro j hj
   have he := h (j/2) (by omega)
@@ -50,6 +50,12 @@ theorem coord_ext {x y : Poly} (h : ∀ i, i < 128 → coord x i = coord y i) : 
   · have eq := congrArg Prod.snd he
     simp only [coord, show 2 * (j / 2) + 1 = j by omega] at eq
     exact eq
+
+theorem coord_map {α β : Type} [Inhabited α] [Inhabited β] (f : α → β)
+    (x : Buffer α) {i : Nat} (hi : i < 128) :
+    coord (x.map f) i = Prod.map f f (coord x i) := by
+  rw [coord, read_map _ _ (by omega), read_map _ _ (by omega)]
+  rfl
 
 /-- Algorithms 11 and 12, with pair i multiplied modulo X² − γᵢ. -/
 def multiplyNTTs (a b : Poly) :=
