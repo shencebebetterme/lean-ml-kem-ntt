@@ -54,6 +54,10 @@ private def transform (label : String) (inv avx2 : Bool) (args : List String) : 
   let simd := if inv then AVX2.finishInverse packed[6] else AVX2.finishForward packed[6]
   expect (label ++ " AVX2 model") (unsigned simd) answer
   let word := if inv then inverse (load p) else forward (load p)
+  let source := if inv then MlKem.Source.inverse (load p) else MlKem.Source.forward (load p)
+  let intrinsic := if inv then MlKem.Source.Simd.inverse (load p) else MlKem.Source.Simd.forward (load p)
+  expect (label ++ " Rust quotations") (unsigned source) answer
+  expect (label ++ " AVX2 quotations") (unsigned intrinsic) answer
   let spec := if inv then intt p else direct p
   expect (label ++ " machine") (unsigned word) answer
   expect (label ++ " spec") (unsigned (load spec)) answer
@@ -64,6 +68,7 @@ private def mac (label : String) (k : Nat) (args : List String) : IO Unit := do
   unless inputs.length == 2*k do throw (IO.userError s!"{label} operand count")
   let pairs := (List.range k).map fun j => (inputs[2*j]!, inputs[2*j+1]!)
   expect (label ++ " machine") (unsigned (accumulate (pairs.map loadPair))) answer
+  expect (label ++ " Rust quotations") (unsigned (MlKem.Source.accumulate (pairs.map loadPair))) answer
   expect (label ++ " spec") (unsigned (load (sumNTT pairs))) answer
 
 private def convolution (label : String) (args : List String) : IO Unit := do
@@ -72,6 +77,9 @@ private def convolution (label : String) (args : List String) : IO Unit := do
   let b ← input y
   let word := inverse (multiply (forward (load a)) (forward (load b)))
   expect (label ++ " machine") (unsigned word) answer
+  let source := MlKem.Source.inverse (MlKem.Source.multiply
+    (MlKem.Source.forward (load a)) (MlKem.Source.forward (load b)))
+  expect (label ++ " Rust quotations") (unsigned source) answer
   expect (label ++ " schoolbook") (unsigned (load (schoolbook a b))) answer
 
 private def expected (all : Bool) : List String :=

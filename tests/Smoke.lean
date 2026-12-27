@@ -1,0 +1,29 @@
+import MlKem
+
+open MlKem MlKem.Machine
+
+-- Sign-sensitive values and the half-way rounding boundary.
+#guard (Source.barrett_reduce 0x8000).toInt == 522
+#guard (Source.barrett_reduce 0x7fff).toInt == -523
+#guard (Source.Simd.reduce 1665).toInt == -1664
+#guard (Source.Simd.reduce (-1665)).toInt == 1664
+#guard (Source.canonical (-1)).toNat == 3328
+#guard (mont invScale).toInt == 512
+#guard (rustRev 1, rustRev 64, rustRev 127) == (64, 1, 127)
+
+-- X^2 is the first nonconstant value at the even projection.
+-- X^255 times X is -1, including the negacyclic sign at the boundary.
+private def basis (k : Nat) : Poly := Vector.ofFn fun i => if i.val = k then 1 else 0
+private def square := Source.forward (load (basis 2))
+#guard (read square 0).toNat == 17
+#guard (read square 1).toNat == 0
+#guard (read square 2).toNat == 3312
+#guard Source.inverse square == load (basis 2)
+#guard Source.Simd.inverse (Source.Simd.forward (load (basis 255))) == load (basis 255)
+#guard Source.inverse (Source.multiply (Source.forward (load (basis 255)))
+  (Source.forward (load (basis 1)))) == load ((basis 0).map fun x => -x)
+
+-- Local lexical bindings must read the updated a in the second assignment.
+open scoped MlKem.Source in
+example (a b : I16) :
+    rust%{ *a = *a + *b; *b = *a - *b; (*a, *b) } = (a+b, a+b-b) := rfl

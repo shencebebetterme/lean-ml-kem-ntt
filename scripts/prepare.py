@@ -12,7 +12,14 @@ BUILD = ROOT / ".build"
 PROBE = ROOT / "interop" / "probe"
 
 
-def unpack(name, version, digest):
+LATTICE = ("module-lattice", "0.2.7",
+           "c396ab437b035a3a853cb605424c527a62400ce0388cdd6391c2167b3e1e54b4")
+KEM = ("ml-kem", "0.3.8",
+       "9925a4d0a6f32ee14147ecbc92a268e7caf4d763225c7c71241d2bae0ac61d4c")
+
+
+def checked_archive(name, version, digest):
+    BUILD.mkdir(exist_ok=True)
     label = f"{name}-{version}"
     archive = BUILD / f"{label}.crate"
     if archive.exists():
@@ -23,7 +30,14 @@ def unpack(name, version, digest):
             contents = response.read()
     if hashlib.sha256(contents).hexdigest() != digest:
         raise ValueError(f"unexpected archive hash for {archive}")
-    archive.write_bytes(contents)
+    if not archive.exists():
+        archive.write_bytes(contents)
+    return archive
+
+
+def unpack(name, version, digest):
+    label = f"{name}-{version}"
+    archive = checked_archive(name, version, digest)
     with tarfile.open(archive) as tar:
         for entry in tar:
             if not entry.isfile():
@@ -95,11 +109,8 @@ def trace_avx(source, function):
 
 
 def main():
-    BUILD.mkdir(exist_ok=True)
-    lattice = unpack("module-lattice", "0.2.7",
-                     "c396ab437b035a3a853cb605424c527a62400ce0388cdd6391c2167b3e1e54b4")
-    kem = unpack("ml-kem", "0.3.8",
-                 "9925a4d0a6f32ee14147ecbc92a268e7caf4d763225c7c71241d2bae0ac61d4c")
+    lattice = unpack(*LATTICE)
+    kem = unpack(*KEM)
     src = lattice / "montgomery.rs"
     original = src.read_text()
     with src.open("a") as out:
