@@ -1,0 +1,93 @@
+//! Appended to the private crate root in a disposable, hash-checked build tree.
+//! All inputs to this harness are public deterministic test data.
+use crate::algebra::{
+    BaseField, Elem, Ntt, NttInverse, NttPolynomial, NttVector, Polynomial, multiply_accumulate,
+    prepare, probe_gamma,
+};
+use array::{
+    Array, ArraySize,
+    sizes::{U1, U2, U3, U4, U256},
+};
+use module_lattice::{
+    MultiplyNtt,
+    montgomery::{self, MontgomeryField, Zetas},
+};
+
+pub type Coefficients = [u16; 256];
+pub type Trace = [[i16; 256]; 7];
+pub type Pair = (Coefficients, Coefficients);
+
+const Z: Zetas<i16, 128> = Zetas::<i16, 128>::new(BaseField::MONTGOMERY, 17);
+
+fn elements(xs: &Coefficients) -> Array<Elem, U256> {
+    assert!(xs.iter().all(|&x| x < 3329));
+    Array::from_fn(|i| Elem::new(xs[i]))
+}
+
+fn coefficients(xs: &Array<Elem, U256>) -> Coefficients {
+    core::array::from_fn(|i| xs[i].0)
+}
+
+pub fn tables() -> ([i16; 128], [i16; 128], [u16; 128], [i16; 4]) {
+    let (z, z_inv, scale, scale_inv) = montgomery::probe_tables(&Z);
+    let p = BaseField::MONTGOMERY;
+    (
+        z,
+        z_inv,
+        core::array::from_fn(probe_gamma),
+        [scale, scale_inv, p.qinv(), p.r2()],
+    )
+}
+
+pub fn transform(xs: &Coefficients, inverse: bool) -> (Trace, Coefficients) {
+    let f = elements(xs);
+    let mut trace = [[0; 256]; 7];
+    // Compare the traced copy, original portable function and the original
+    // ml-kem entry point (including runtime SIMD dispatch if available).
+    let (traced, portable, dispatched) = if inverse {
+        (
+            montgomery::trace_ntt_inverse(&mut trace, &f, &Z),
+            montgomery::ntt_inverse(&f, &Z),
+            NttPolynomial::new(f).ntt_inverse().0,
+        )
+    } else {
+        (
+            montgomery::trace_ntt(&mut trace, &f, &Z),
+            montgomery::ntt(&f, &Z),
+            Polynomial::new(f).ntt().0,
+        )
+    };
+    assert_eq!(traced, portable, "trace changed the result");
+    assert_eq!(
+        dispatched, portable,
+        "dispatched and portable transforms differ"
+    );
+    (trace, coefficients(&dispatched))
+}
+
+pub fn convolution(x: &Coefficients, y: &Coefficients) -> Coefficients {
+    let x = Polynomial::new(elements(x)).ntt();
+    let y = Polynomial::new(elements(y)).ntt();
+    let product = BaseField::multiply_ntt(&x, &y);
+    coefficients(&product.ntt_inverse().0)
+}
+
+fn mac<K: ArraySize>(pairs: &[Pair]) -> Coefficients {
+    let a = NttVector::<K>::new(Array::from_fn(|i| {
+        NttPolynomial::new(elements(&pairs[i].0))
+    }));
+    let b = NttVector::<K>::new(Array::from_fn(|i| {
+        NttPolynomial::new(elements(&pairs[i].1))
+    }));
+    coefficients(&multiply_accumulate(&a, &prepare(&b)).0)
+}
+
+pub fn accumulate(pairs: &[Pair]) -> Coefficients {
+    match pairs.len() {
+        1 => mac::<U1>(pairs),
+        2 => mac::<U2>(pairs),
+        3 => mac::<U3>(pairs),
+        4 => mac::<U4>(pairs),
+        _ => panic!("K must be in 1..=4"),
+    }
+}

@@ -8,3 +8,7 @@ warningAsError = true
 
 [[lean_lib]]
 name = "MlKem"
+
+[[lean_exe]]
+name = "compare"
+root = "Compare"

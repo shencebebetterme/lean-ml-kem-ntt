@@ -1,0 +1,11 @@
+[package]
+name = "ntt-oracle"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ml-kem = { path = "../.build/ml-kem-0.3.8", version = "=0.3.8" }
+
+[patch.crates-io]
+module-lattice = { path = "../.build/module-lattice-0.2.7" }

@@ -1,0 +1,103 @@
+import MlKem
+
+/-! Streaming comparison of portable Rust stages, dispatch outputs and Lean.
+The coverage manifest is independent of the Rust emitter. -/
+
+open MlKem MlKem.Machine
+
+private def csv (s : String) : IO (List Int) := do
+  (s.splitOn ",").mapM fun field => do
+    let some x := field.toInt? | throw (IO.userError "invalid integer")
+    return x
+
+private def input (s : String) : IO Poly := do
+  let values ← (← csv s).mapM fun x => do
+    unless 0 ≤ x && x < 3329 do throw (IO.userError "input is outside [0,3329)")
+    return Fin.ofNat 3329 x.toNat
+  let a := values.toArray
+  if h : a.size = 256 then return ⟨a,h⟩
+  else throw (IO.userError s!"expected 256 lanes, got {a.size}")
+
+private def expect (label : String) (got : List Int) (encoded : String) : IO Unit := do
+  let want ← csv encoded
+  unless got.length == want.length do throw (IO.userError s!"{label} size mismatch")
+  for x in got, y in want, i in [0:got.length] do
+    if x != y then throw (IO.userError s!"{label} lane {i} Lean {x}, Rust {y}")
+
+private def unsigned (v : Lanes) : List Int := v.toList.map (Int.ofNat ·.toNat)
+private def signed (v : Lanes) : List Int := v.toList.map (·.toInt)
+
+private def tables (args : List String) : IO Unit := do
+  let [zs, qis, gs, scales] := args | throw (IO.userError "bad constant record")
+  let ws := (List.range 128).map (fun i => mont (factor i))
+  expect "zetas" (ws.map (·.toInt)) zs
+  expect "zetas_qinv" (ws.map (fun w => (w * qinv).toInt)) qis
+  expect "gamma" ((List.range 128).map (fun i => Int.ofNat (baseFactor i).val)) gs
+  expect "scales" ([mont invScale, mont invScale * qinv, qinv, mont 65536].map (·.toInt)) scales
+
+private def transform (label : String) (inv : Bool) (args : List String) : IO Unit := do
+  let x :: tail := args | throw (IO.userError "missing polynomial")
+  let some answer := tail.getLast? | throw (IO.userError "missing result")
+  unless tail.length == 8 do throw (IO.userError "expected seven stage dumps and one final result")
+  let p ← input x
+  let mut v := load p
+  for s in (if inv then schedule.reverse else schedule), row in tail.dropLast do
+    let op := if inv then inverseOp s else forwardOp s
+    v := s.loop op v 128
+    expect s!"{label} len={s.len}" (signed v) row
+  let word := if inv then inverse (load p) else forward (load p)
+  let spec := if inv then intt p else direct p
+  expect (label ++ " machine") (unsigned word) answer
+  expect (label ++ " spec") (unsigned (load spec)) answer
+
+private def mac (label : String) (k : Nat) (args : List String) : IO Unit := do
+  let some answer := args.getLast? | throw (IO.userError "missing sum")
+  let inputs ← args.dropLast.mapM input
+  unless inputs.length == 2*k do throw (IO.userError s!"{label} operand count")
+  let pairs := (List.range k).map fun j => (inputs[2*j]!, inputs[2*j+1]!)
+  expect (label ++ " machine") (unsigned (accumulate (pairs.map loadPair))) answer
+  expect (label ++ " spec") (unsigned (load (sumNTT pairs))) answer
+
+private def convolution (label : String) (args : List String) : IO Unit := do
+  let [x,y,answer] := args | throw (IO.userError "bad product record")
+  let a ← input x
+  let b ← input y
+  let word := inverse (multiply (forward (load a)) (forward (load b)))
+  expect (label ++ " machine") (unsigned word) answer
+  expect (label ++ " schoolbook") (unsigned (load (schoolbook a b))) answer
+
+private def expected (all : Bool) : List String :=
+  let basis := if all then List.range 256 else [0,1,2,31,32,127,128,255]
+  let samples := (List.range (if all then 32 else 4)).map (fun i => s!"sample-{i}")
+  let inputs := ["zero","ones","max","alternating","ramp","middle"] ++
+    basis.map (fun i => s!"basis-{i}") ++ samples
+  ["tables/constants"] ++
+    inputs.flatMap (fun s => ["fwd/" ++ s, "inv/" ++ s]) ++
+    (["wrap","max"] ++ samples).flatMap (fun s =>
+      ["mac1","mac2","mac3","mac4","conv"].map (fun op => op ++ "/" ++ s))
+
+def main (args : List String) : IO Unit := do
+  let all := args == ["--all"]
+  unless args.isEmpty || all do throw (IO.userError "usage: compare [--all]")
+  let stdin ← IO.getStdin
+  let mut missing := expected all
+  let mut stages := 0
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    let kind :: name :: fields := line.trimAscii.toString.splitOn " "
+      | throw (IO.userError "bad record")
+    let label := kind ++ "/" ++ name
+    unless missing.contains label do throw (IO.userError s!"unexpected or repeated {label}")
+    missing := missing.erase label
+    match kind with
+    | "tables" => tables fields
+    | "fwd" | "inv" =>
+      transform label (kind == "inv") fields
+      stages := stages + 7
+    | "conv" => convolution label fields
+    | _ =>
+      let some k := (kind.drop 3).toString.toNat? | throw (IO.userError s!"bad kind {kind}")
+      mac label k fields
+  if let label :: _ := missing then throw (IO.userError s!"missing {label}")
+  IO.println s!"Matched {(expected all).length} records and {stages * 256} signed stage lanes."
