@@ -46,18 +46,15 @@ private def transform (label : String) (inv avx2 capture : Bool) (args : List St
   let n := if avx2 then 15 else 8
   unless tail.length == n do throw (IO.userError s!"{label} expected {n} output fields")
   let p ← input x
-  let mut portable : Array Json := #[]
-  let mut v := load p
-  for s in (if inv then schedule.reverse else schedule), row in tail.dropLast do
-    let op := if inv then inverseOp s else forwardOp s
-    v := s.loop op v 128
-    expect s!"{label} len={s.len}" (signed v) row
-    if capture then portable := portable.push (toJson (signed v))
-  let packed := if inv then AVX2.inverseTrace (load p) else AVX2.forwardTrace (load p)
+  let order := if inv then schedule.reverse else schedule
+  let slot := if inv then AVX2.reverseSlot else AVX2.slot
+  let portable := if inv then Source.inverseTrace (load p) else Source.forwardTrace (load p)
+  for s in order, row in tail.take 7 do
+    expect s!"{label} len={s.len}" (signed portable[(slot s).val]) row
+  let packed := if inv then Source.Simd.inverseTrace (load p) else Source.Simd.forwardTrace (load p)
   if avx2 then
-    for s in (if inv then schedule.reverse else schedule), row in (tail.drop 7).dropLast,
-        lanes in packed.toList do
-      expect s!"{label} AVX2 len={s.len}" (signed lanes) row
+    for s in order, row in (tail.drop 7).dropLast do
+      expect s!"{label} AVX2 len={s.len}" (signed packed[(slot s).val]) row
   let simd := if inv then AVX2.finishInverse packed[6] else AVX2.finishForward packed[6]
   expect (label ++ " AVX2 model") (unsigned simd) answer
   let word := if inv then inverse (load p) else forward (load p)
@@ -72,22 +69,22 @@ private def transform (label : String) (inv avx2 capture : Bool) (args : List St
   let observed ← (tail.take 7).mapM csv
   let registers ← ((tail.drop 7).dropLast).mapM csv
   let midpoint := if inv then
-      toJson (signed ((AVX2.permute AVX2.halves packed[2]).map barrett))
+      toJson (signed (Source.Simd.inverseMidpoint (load p)))
     else Json.null
   return some <| Json.mkObj [
     ("label", toJson label), ("input", toJson (← csv x)),
-    ("portableRust", toJson observed), ("portableLean", .arr portable),
+    ("portableRust", toJson observed), ("portableLean", toJson (portable.toList.map signed)),
     ("avx2Rust", if avx2 then toJson registers else .null),
     ("avx2Lean", toJson (packed.toList.map signed)), ("midpointLean", midpoint),
     ("canonicalRust", toJson (← csv answer)), ("canonicalLean", toJson (unsigned (load spec)))]
 
 private def viewerData (records : Array Json) : Json :=
   let lanes := List.range 256
-  let route (p : AVX2.Perm) := toJson (lanes.map p)
+  let route (s : Stage) := toJson (lanes.map (AVX2.layout s))
   Json.mkObj [
     ("version", toJson 1), ("records", .arr records),
-    ("packed2", route AVX2.packed2), ("packed4", route AVX2.packed4),
-    ("packed8", route AVX2.packed8),
+    ("packed2", route .l2), ("packed4", route .l4),
+    ("packed8", route .l8),
     ("twiddles", toJson ((List.range 128).map fun i => (factor i).val)),
     ("montgomery", toJson ((List.range 128).map fun i => (mont (factor i)).toInt))]
 

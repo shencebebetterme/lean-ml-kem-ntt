@@ -63,7 +63,9 @@ expressions. [Smoke.lean](../tests/Smoke.lean) checks sequential reads after wri
 * [Shuffle](../MlKem/AVX2/Shuffle.lean), [Routing](../MlKem/AVX2/Routing.lean)
   and [Network](../MlKem/AVX2/Network.lean) interpret data movement by explicit
   lane maps. [Trace](../MlKem/AVX2/Trace.lean) exposes packed values before
-  restoring coefficient order.
+  restoring coefficient order. [Correspondence](../MlKem/AVX2/Correspondence.lean)
+  proves the captured layouts are bijections and relates every individual
+  snapshot to the field transform prefix.
 * [Refinement](../MlKem/Source/Refinement.lean) supplies the surrounding
   control flow, including input representation, table arguments, list folds,
   final reduction and scale.
@@ -95,6 +97,12 @@ two parity subsequences directly. The convolution reference wraps the
 schoolbook product with a minus sign. [negative.py](../tests/negative.py)
 corrupts fields, duplicates or drops records and checks where rejection occurs.
 An AVX2 host also exercises a portable-only stream with SIMD fields removed.
+
+The Lean checker and [viewer export](trace/) both use the same
+[quoted tracing functions](../MlKem/Source/Trace.lean) as the per-layer
+proofs. The mapping to a visible grid, trace serialization and Rust probe
+are outside Lean's proof. The Node tests independently recompute the two
+field outputs at each selected butterfly in the saved dataset.
 
 The samples are deterministic public inputs. They provide executable evidence
 for the correspondence. The universal quantification comes from the Lean

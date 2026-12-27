@@ -17,4 +17,6 @@ import MlKem.AVX2.Routing
 import MlKem.AVX2.Network
 import MlKem.AVX2.Transform
 import MlKem.AVX2.Trace
+import MlKem.AVX2.Correspondence
 import MlKem.Source.Refinement
+import MlKem.Source.Trace

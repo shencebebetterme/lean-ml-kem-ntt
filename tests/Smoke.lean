@@ -23,6 +23,17 @@ private def square := Source.forward (load (basis 2))
 #guard Source.inverse (Source.multiply (Source.forward (load (basis 255)))
   (Source.forward (load (basis 1)))) == load ((basis 0).map fun x => -x)
 
+-- The first inverse sum can differ by *two* moduli. Both traces use
+-- generated arithmetic, and snapshot 2 is taken before the midpoint.
+private def maximum := load (Vector.replicate 256 (3328 : F))
+#guard (read (Source.inverseTrace maximum)[0] 0).toInt == -2
+#guard (read (Source.Simd.inverseTrace maximum)[0] (AVX2.position .l2 0)).toInt == 6656
+#guard (read (Source.Simd.inverseTrace maximum)[2] (AVX2.position .l8 0)).toInt == 26624
+#guard (read (Source.Simd.inverseMidpoint maximum) 0).toInt == -8
+#guard AVX2.position .l8 37 == 2 * 16 + 5
+#guard AVX2.position .l8 45 == 3 * 16 + 5
+#guard AVX2.position .l2 255 == 255
+
 -- Local lexical bindings must read the updated a in the second assignment.
 open scoped MlKem.Source in
 example (a b : I16) :

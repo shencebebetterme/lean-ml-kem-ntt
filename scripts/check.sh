@@ -20,7 +20,10 @@ lake env leanexport MlKem -- \
     MlKem.Source.forward_direct MlKem.Source.inverse_correct \
     MlKem.Source.product_correct MlKem.Source.accumulate_correct \
     MlKem.Source.Simd.forward_direct MlKem.Source.Simd.inverse_correct \
-    MlKem.Source.Simd.product_correct |
+    MlKem.AVX2.schedule_slot MlKem.AVX2.layout_inverse \
+    MlKem.Source.Simd.forwardTrace_agree MlKem.Source.Simd.forwardTrace_coefficient \
+    MlKem.Source.Simd.inverseTrace_difference MlKem.Source.Simd.inverseTrace_coefficient \
+    MlKem.Source.Simd.inverseMidpoint_rep MlKem.Source.Simd.product_correct |
     lake env nanoda_bin tests/nanoda.json
 
 if [[ ${1:-} == --lean ]]; then exit 0; fi

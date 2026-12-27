@@ -92,7 +92,39 @@ pair operation. It checks both operand addresses, the chosen output side and
 the table index. This permits a lazy inverse sum in the packed backend while
 keeping the same routing argument.
 
-## 5. Recheck the boundary
+## 5. Explain an intermediate mismatch
+
+The [explorer](trace/) opens with a signed difference of one modulus.
+To see why this holds in general, follow the two functions that
+[Compare.lean](../Compare.lean) calls to produce those snapshots.
+
+1. [Source.Trace](../MlKem/Source/Trace.lean) runs a scan of the extracted
+   portable schedule. Dropping the initial state makes snapshot $i$ the
+   result of the first $i+1$ calls. The prefix lemmas relate that scan to
+   the sequential machine loop. The AVX2 tracer calls the quoted SIMD pair
+   operation between permutations.
+2. [AVX2.Correspondence](../MlKem/AVX2/Correspondence.lean) proves that
+   `layout` and `position` are mutual inverses on all 256 positions.
+   They describe the moment after arithmetic, before the next shuffle.
+   `forwardTrace_agree` gives **word equality** even for noncanonical
+   forward inputs. An arbitrary signed input here carries no field claim.
+3. On the inverse path start from a canonical load. The sequential and
+   packed paths represent the same field prefix at each stage. The table
+   shows strict magnitude bounds for the packed words.
+
+| Inverse stage length | 2 | 4 | 8 | 16 | 32 | 64 | 128 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Strict bound on absolute value | 6,658 | 13,316 | 26,632 | 3,330 | 6,660 | 13,320 | 26,640 |
+
+The input to length 16 has magnitude below 1,665 by
+`inverseMidpoint_rep`. This explains the drop. The signed difference
+theorem subtracts in mathematical integers, so it does not lose a carry
+through i16 wraparound. For a full vector of 3328, the first inverse sum
+is 6656 on the packed path and −2 on the portable path. A
+[regression test](../tests/Smoke.lean) follows this same input through
+the last short stage and the midpoint.
+
+## 6. Recheck the boundary
 
 [Source.Refinement](../MlKem/Source/Refinement.lean) connects the generated
 quotations to the word models. For example, the low half of a widened product

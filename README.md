@@ -35,6 +35,12 @@ keeps the sum −1686 while the portable path reduces it to 1643. Both
 represent the same field element. Each also matches its own Lean model
 bit for bit. Select another cell to see its physical address and inputs.
 
+[The snapshot theorems](MlKem/Source/Trace.lean) lift this observation to
+**every stage and every physical lane** of the quoted models. Forward
+words agree exactly after reindexing. For canonical inverse inputs, 3329
+divides the signed difference at each capture. The proof also bounds each
+unreduced word before the next butterfly.
+
 [![Inverse stage 3, coefficient 37, at register 2 lane 5](docs/trace/preview.png)](docs/trace/)
 
 ## How close is the proof to Rust?

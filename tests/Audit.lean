@@ -14,3 +14,6 @@ import MlKem
 #print axioms MlKem.AVX2.inverse_portable
 #print axioms MlKem.Source.product_correct
 #print axioms MlKem.Source.Simd.product_correct
+#print axioms MlKem.Source.Simd.forwardTrace_agree
+#print axioms MlKem.Source.Simd.inverseTrace_difference
+#print axioms MlKem.Source.Simd.inverseMidpoint_rep

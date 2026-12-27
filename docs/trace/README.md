@@ -26,6 +26,17 @@ requires exact signed equality of each Rust path with its own Lean model
 and equal field residues across the two paths. The final coefficient is
 taken **after** unpacking and canonicalization, including inverse scaling.
 
+## General result
+
+[Source.Trace](../../MlKem/Source/Trace.lean) contains the exact Lean
+functions used to populate the two model columns. The proof of
+`Simd.inverseTrace_difference` covers any canonical input, layer and
+physical position. It shows divisibility by 3329, so a difference of two
+or more moduli is also possible. To see two, choose **All 3328**,
+**Inverse**, **Stage 1**, coefficient **0**. The signed words are −2 and
+6656. The [proof guide](../proof.md) explains the tighter bound after
+the midpoint.
+
 ## Where the numbers come from
 
 [Compare.lean](../../Compare.lean) checks the entire 67-record quick suite
