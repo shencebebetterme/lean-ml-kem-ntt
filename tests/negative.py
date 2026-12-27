@@ -35,7 +35,7 @@ def corrupt(row, field, lane):
 def main():
     lines = subprocess.check_output([ORACLE], text=True, timeout=30).splitlines()
     header, table, fwd, inv = lines[:4]
-    run([], "expected ntt-v2 feature header")
+    run([], "expected ntt-v3 feature header")
     run([header, table], "missing fwd/zero")
     run([header, table, table], "unexpected or repeated tables/constants")
     run([header, corrupt(table, 3, 17)], "zetas_qinv lane 17")
@@ -48,12 +48,16 @@ def main():
     run([header, corrupt(mac, -2, 23)], "mac4/wrap machine lane 23")
     run([header, corrupt(mac, -1, 0)], "mac4/wrap schoolbook dot lane 0 Lean 3325, Rust 3326")
     if header.endswith("true"):
+        run([header, " ".join(table.split()[:-1])], "shuffle capture count")
+        run([header, corrupt(table, 8, 127)], "shuffle split lane 127")
         run([header, corrupt(fwd, 16, 31)], "fwd/zero AVX2 len=2 lane 31")
         run([header, corrupt(inv, 13, 129)], "inv/zero AVX2 len=16 lane 129")
         # Simulate a no-AVX2 host and check exactly the same portable records.
-        portable = ["ntt-v2 avx2=false"]
+        portable = ["ntt-v3 avx2=false"]
         for line in lines[1:]:
             fields = line.split()
+            if fields[0] == "tables":
+                fields = fields[:6]
             if fields[0] in ("fwd", "inv"):
                 fields = fields[:10] + fields[-1:]
             portable.append(" ".join(fields))

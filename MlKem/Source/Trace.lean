@@ -38,15 +38,26 @@ theorem inverseTrace_prefix (s : Stage) (a : Lanes) :
 
 namespace Simd
 
-def forwardTrace := captureForward forwardOp
-def inverseTrace := captureInverse inverseOp reduce
+def forwardTrace (x : Lanes) : Vector Lanes 7 :=
+  ⟨(forwardProgram x).trace, by rfl⟩
+
+def inverseTrace (x : Lanes) : Vector Lanes 7 :=
+  ⟨(inverseProgram x).trace, by rfl⟩
+
+theorem forwardTrace_eq (x : Lanes) : forwardTrace x = AVX2.forwardTrace x := by
+  apply Vector.toArray_inj.mp
+  exact congrArg Run.trace (forwardProgram_eq x)
+
+theorem inverseTrace_eq (x : Lanes) : inverseTrace x = AVX2.inverseTrace x := by
+  apply Vector.toArray_inj.mp
+  exact congrArg Run.trace (inverseProgram_eq x)
 
 /-- All 256 physical positions, all seven forward snapshots, even on
 non-canonical input words. -/
 theorem forwardTrace_agree (s : Stage) (a : Lanes) {i : Nat} (hi : i < 256) :
     read (forwardTrace a)[(slot s).val] i =
       read (Source.forwardTrace a)[(slot s).val] (layout s i) := by
-  rw [forwardTrace_prefix]
+  rw [forwardTrace_eq, forwardTrace_prefix]
   exact AVX2.forwardTrace_lane s a hi
 
 /-- Under canonical loading, the packed forward prefix also inherits
@@ -66,7 +77,7 @@ moduli. This is an integer subtraction of the signed model words. -/
 theorem inverseTrace_difference (s : Stage) (x : Poly) {i : Nat} (hi : i < 256) :
     (3329 : Int) ∣ (read (inverseTrace (load x))[(reverseSlot s).val] i).toInt -
       (read (Source.inverseTrace (load x))[(reverseSlot s).val] (layout s i)).toInt := by
-  rw [inverseTrace_prefix]
+  rw [inverseTrace_eq, inverseTrace_prefix]
   exact AVX2.inverseTrace_difference s x hi
 
 /-- A coefficient chosen in the explorer has a unique physical position.
@@ -76,6 +87,7 @@ theorem inverseTrace_coefficient (s : Stage) (x : Poly) {j : Nat} (hj : j < 256)
       (read (inverseTrace (load x))[(reverseSlot s).val] (position s j))
       (read (runInverse (schedule.drop (slot s).val) x) j) := by
   obtain ⟨hi, heq, _⟩ := layout_inverse s j hj
+  rw [inverseTrace_eq]
   have h := AVX2.inverseTrace_lane s x hi
   rw [heq] at h
   exact h
@@ -83,12 +95,12 @@ theorem inverseTrace_coefficient (s : Stage) (x : Poly) {j : Nat} (hj : j < 256)
 /-- The explorer shows this *computed* input to the length-16 layer.
 The preceding packed output has already been captured at length 8. -/
 def inverseMidpoint (a : Lanes) : Lanes :=
-  (permute halves (inverseTrace a)[2]).map reduce
+  (rearrange swap_halves (inverseTrace a)[2]).map reduce
 
 theorem inverseMidpoint_rep (x : Poly) :
     Represents 1665 (inverseMidpoint (load x))
       (Stage.l8.inverse (Stage.l4.inverse (Stage.l2.inverse x))) := by
-  rw [inverseMidpoint, reduce_eq]
+  rw [inverseMidpoint, halves_eq, reduce_eq]
   apply midpoint (k := 26632)
   intro j hj
   rw [read_permute _ _ hj]

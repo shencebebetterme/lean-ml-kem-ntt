@@ -73,15 +73,23 @@ fn main() {
         target_feature = "sse2"
     )))]
     let has_avx2 = false;
-    println!("ntt-v2 avx2={has_avx2}");
+    println!("ntt-v3 avx2={has_avx2}");
     let (z, z_inv, g, scale) = lean_probe::tables();
-    println!(
+    let mut tables = format!(
         "tables constants {} {} {} {}",
         csv(&z),
         csv(&z_inv),
         csv(&g),
         csv(&scale)
     );
+    let shuffles = lean_probe::shuffles();
+    assert_eq!(has_avx2, shuffles.is_some());
+    if let Some(origins) = shuffles {
+        for row in origins {
+            write!(tables, " {}", csv(&row)).unwrap();
+        }
+    }
+    println!("{tables}");
     let unit = |k: usize| std::array::from_fn(|i| u16::from(i == k));
     emit("zero", &[0; 256]);
     emit("ones", &[1; 256]);

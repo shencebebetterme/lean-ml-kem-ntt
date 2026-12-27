@@ -19,7 +19,7 @@ scoped syntax:max "*" ident : laneExpr
 scoped syntax:max "(" laneExpr ")" : laneExpr
 scoped syntax:max "(" laneExpr "," laneExpr ","? ")" : laneExpr
 scoped syntax:max ident "(" laneExpr,+,? ")" : laneExpr
-scoped syntax:max ident "::" "<" num ">" "(" laneExpr ")" : laneExpr
+scoped syntax:max ident "::" "<" num ">" "(" laneExpr,+ ")" : laneExpr
 scoped syntax:max ident "." ident "(" laneExpr ")" : laneExpr
 scoped syntax:max "i32" "::" "from" "(" laneExpr ")" : laneExpr
 scoped syntax:max "<" "i16" "as" "Lane" ">" "::" ident "(" laneExpr "," laneExpr ")" : laneExpr
@@ -83,9 +83,13 @@ macro_rules
     let args ← xs.getElems.mapM fun v => `(lane%{ $v })
     `($f $args*)
   | `(lane%{ F::$f:ident($x:laneExpr) }) => `($f (lane%{ $x }))
-  | `(lane%{ $f:ident::<$n:num>($x:laneExpr) }) => do
-    unless f.getId == `_mm256_srai_epi16 do Macro.throwErrorAt f "unsupported immediate"
-    `(BitVec.sshiftRight (lane%{ $x }) $n)
+  | `(lane%{ $f:ident::<$n:num>($xs:laneExpr,*) }) => do
+    let args ← xs.getElems.mapM fun v => `(lane%{ $v })
+    unless n.getNat < 256 do Macro.throwErrorAt n "expected an 8-bit immediate"
+    match f.getId, args.toList with
+    | `_mm256_srai_epi16, [x] => `(BitVec.sshiftRight $x $n)
+    | `_mm256_shuffle_epi32, [_] | `_mm256_permute2x128_si256, [_, _] => `($f $n $args*)
+    | _, _ => Macro.throwErrorAt f "unsupported immediate"
   | `(lane%{ $f:ident($xs:laneExpr,*) }) => do
     let args ← xs.getElems.mapM fun v => `(lane%{ $v })
     -- The lexer treats an unspaced receiver.method as a dotted name.

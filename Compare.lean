@@ -29,13 +29,22 @@ private def expect (label : String) (got : List Int) (encoded : String) : IO Uni
 private def unsigned (v : Lanes) : List Int := v.toList.map (Int.ofNat ·.toNat)
 private def signed (v : Lanes) : List Int := v.toList.map (·.toInt)
 
-private def tables (args : List String) : IO Unit := do
-  let [zs, qis, gs, scales] := args | throw (IO.userError "bad constant record")
+private def tables (avx2 : Bool) (args : List String) : IO Unit := do
+  let zs :: qis :: gs :: scales :: routes := args | throw (IO.userError "bad constant record")
   let ws := (List.range 128).map (fun i => mont (factor i))
   expect "zetas" (ws.map (·.toInt)) zs
   expect "zetas_qinv" (ws.map (fun w => (w * qinv).toInt)) qis
   expect "gamma" ((List.range 128).map (fun i => Int.ofNat (baseFactor i).val)) gs
   expect "scales" ([mont invScale, mont invScale * qinv, qinv, mont 65536].map (·.toInt)) scales
+
+  unless routes.length == (if avx2 then 4 else 0) do
+    throw (IO.userError "shuffle capture count")
+  if avx2 then
+    let ids : Lanes := Vector.ofFn fun i => BitVec.ofNat 16 (i.val + 1)
+    let ops := [Source.Simd.swap_halves, Source.Simd.swap_quarters,
+      Source.Simd.split_eighths, Source.Simd.join_eighths]
+    for op in ops, name in ["halves","quarters","split","join"], row in routes do
+      expect ("shuffle " ++ name) (signed (Source.Simd.rearrange op ids)) row
 
 /-- The optional viewer export records both sets of values while validating
 the stream. Output is emitted only once the complete manifest has passed. -/
@@ -128,9 +137,9 @@ def main (args : List String) : IO Unit := do
   let mut records := #[]
   let stdin ← IO.getStdin
   let avx2 ← match (← stdin.getLine).trimAscii.toString with
-    | "ntt-v2 avx2=true" => pure true
-    | "ntt-v2 avx2=false" => pure false
-    | _ => throw (IO.userError "expected ntt-v2 feature header")
+    | "ntt-v3 avx2=true" => pure true
+    | "ntt-v3 avx2=false" => pure false
+    | _ => throw (IO.userError "expected ntt-v3 feature header")
   let mut missing := expected all
   let mut stages := 0
   repeat
@@ -142,7 +151,7 @@ def main (args : List String) : IO Unit := do
     unless missing.contains label do throw (IO.userError s!"unexpected or repeated {label}")
     missing := missing.erase label
     match kind with
-    | "tables" => tables fields
+    | "tables" => tables avx2 fields
     | "fwd" | "inv" =>
       let capture := viewer && ["sample-0", "basis-255", "ramp", "max"].contains name
       if let some row ← transform label (kind == "inv") avx2 capture fields then

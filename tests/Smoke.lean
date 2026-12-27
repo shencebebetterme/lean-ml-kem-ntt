@@ -42,6 +42,15 @@ private def maximum := load (Vector.replicate 256 (3328 : F))
 #guard AVX2.position .l8 45 == 3 * 16 + 5
 #guard AVX2.position .l2 255 == 255
 
+-- A zeroing permute must keep "no input lane" distinct from lane 0.
+private def zeroHigh : Source.Simd.Shuffle := fun a b =>
+  (Source.Simd._mm256_permute2x128_si256 0x80 a b, b)
+#guard Source.Simd.origin zeroHigh 0 == some 0
+#guard Source.Simd.origin zeroHigh 8 == none
+#guard Source.Simd.origin Source.Simd.swap_halves 8 == some 16
+#guard Source.Simd.origin Source.Simd.split_eighths 2 == some 16
+#guard Source.Simd.origin Source.Simd.join_eighths 16 == some 2
+
 -- Local lexical bindings must read the updated a in the second assignment.
 open scoped MlKem.Source in
 example (a b : I16) :

@@ -1,9 +1,9 @@
 # Source correspondence
 
 The Lean statements concern executable bit-vector definitions. Some definitions
-come directly from small Rust bodies. Other parts model the array loops and
-register routing by hand. This page records the boundary in enough detail to
-review it.
+come directly from small Rust bodies. The two register programs are
+generated from calls in the AVX2 wrappers. Handwritten models supply the
+meaning of those calls and the geometry of the array loops.
 
 ## Reproduce the quotations
 
@@ -15,6 +15,7 @@ separate unpacked copies. The extractor never reads its instrumented output.
 ```sh
 python3 scripts/extract.py --check
 lake build MlKem.Source.Refinement
+python3 tests/source.py --proof-tests
 ```
 
 Run `python3 scripts/extract.py` without the flag to regenerate the checked-in
@@ -22,6 +23,22 @@ file. Review the resulting diff. A changed header, missing body, ambiguous
 selector, unsupported syntax or changed count of stage calls fails the build.
 There is no general Rust frontend here. Selection relies on the layout of the
 two pinned archives.
+
+[The source controls](../tests/source.py) modify isolated strings after the
+archive check. Five structural edits must stop extraction. Five other edits
+must reach Lean and fail at the intended theorem. The test elaborates the
+unmodified baseline first. It fails if a changed case times out, breaks a
+different declaration or unexpectedly succeeds. The two program checks
+must produce unreconciled routing goals. Resource limits and unrelated
+diagnostics are rejected.
+
+| Rust edit preserved by extraction | Expected proof failure |
+|---|---|
+| Use addition for both forward outputs | `forwardPair_eq` |
+| Read the other left coefficient in the prepared term | `step_eq` |
+| Select half `0x21` in place of `0x20` | `origins` reports row 0 |
+| Exchange two final shuffles | `forwardProgram_eq` |
+| Start the inverse length-2 table at 126 | `inverseProgram_eq` |
 
 | Crate | Release | Git revision | Archive SHA-256 |
 |---|---|---|---|
@@ -42,6 +59,8 @@ identifiers come from each release's `.cargo_vcs_info.json`.
 | [Algorithms 9 and 10](https://github.com/RustCrypto/KEMs/blob/9228103eee4d806bcf8b1acc209a1442b61006a6/module-lattice/src/montgomery.rs#L477-L601) | Copy the inner mutable pair updates, append a read of both locations and collect top-level length and iteration arguments for N = 128. | `Source.forwardOp_eq`, `Source.inverseOp_eq`, `Source.forward_eq`, `Source.inverse_eq` |
 | [Algorithms 11 and 12](https://github.com/RustCrypto/KEMs/blob/9bcd024f0d18641e967ce1e05e86acad31b4ddaf/ml-kem/src/algebra/montgomery.rs#L206-L291) | Project fixed-coordinate prepare, multiply-add and finish expressions. Pass table entries as arguments, expand compound assignments and specialize the field wrappers. The i32 wrapping product preserves all bits through the signed/unsigned reinterpretations. | `Source.unsigned_left` handles zero extension of the canonical left input. `Source.accumulate_correct` covers every list with at most four terms. |
 | [AVX2 arithmetic](https://github.com/RustCrypto/KEMs/blob/9bcd024f0d18641e967ce1e05e86acad31b4ddaf/ml-kem/src/algebra/montgomery/avx2.rs#L129-L167) | Copy `multiply`, `reduce` and both butterfly bodies. Interpret intrinsics lane by lane, including signed high multiplication and immediate shift. | `Source.Simd.forward_eq` and `Source.Simd.inverse_eq` |
+| [AVX2 shuffles](https://github.com/RustCrypto/KEMs/blob/9bcd024f0d18641e967ce1e05e86acad31b4ddaf/ml-kem/src/algebra/montgomery/avx2.rs#L170-L198) | Copy all four bodies with their immediate selectors, nested unpack operations and lexical shadowing. | [Register semantics](../MlKem/Source/Registers.lean) and [Simd.origins](../MlKem/Source/Network.lean) |
+| [AVX2 wrappers](https://github.com/RustCrypto/KEMs/blob/9bcd024f0d18641e967ce1e05e86acad31b4ddaf/ml-kem/src/algebra/montgomery/avx2.rs#L203-L307) | Translate layer widths, initial counters, the six lane-table arguments, all short calls and the inverse midpoint. Check the other wrapper statements against their expected shapes. | `Simd.forwardProgram_eq` and `Simd.inverseProgram_eq` relate the output and all seven pre-shuffle snapshots in each direction. |
 
 [Syntax.lean](../MlKem/Source/Syntax.lean) defines the quotation grammar.
 Addition, subtraction and multiplication use fixed-width release semantics.
@@ -50,6 +69,25 @@ Casting down keeps the low bits. Signed widening replicates the sign.
 are within their lane widths. Two previously split, disjoint locations are
 represented by lexical bindings. A write rebinds one location for subsequent
 expressions. [Smoke.lean](../tests/Smoke.lean) checks sequential reads after writes.
+
+## A concrete shuffle check
+
+Take `swap_halves`. The copied
+[128-bit permutation](https://doc.rust-lang.org/core/arch/x86_64/fn._mm256_permute2x128_si256.html)
+uses `0x20` and `0x31`. The [Lean interpreter](../MlKem/Source/Registers.lean)
+starts with two registers of sixteen distinct input labels. An optional
+label distinguishes a zero fill from a read of position 0. The
+[32-bit shuffle](https://doc.rust-lang.org/core/arch/x86_64/fn._mm256_shuffle_epi32.html)
+selects pairs of labels independently in each half. The
+[low](https://doc.rust-lang.org/core/arch/x86_64/fn._mm256_unpacklo_epi32.html) and
+[high](https://doc.rust-lang.org/core/arch/x86_64/fn._mm256_unpackhi_epi64.html)
+unpack operations interleave groups of two or four labels.
+
+`origins` checks all four resulting maps at every position against
+[separate formulas](../MlKem/AVX2/Shuffle.lean). The resulting equalities
+apply to arbitrary input words. [The hardware probe](../interop/probe/shuffle.rs)
+runs each original function on the nonzero labels 1 through 256. This
+is an independent runtime check of 1,024 outputs when AVX2 is available.
 
 ## What gets modeled separately
 
@@ -61,8 +99,10 @@ expressions. [Smoke.lean](../tests/Smoke.lean) checks sequential reads after wri
   supply the power tables and identify their factors. Table positions use
   closed formulas for the increasing and decreasing counters.
 * [Shuffle](../MlKem/AVX2/Shuffle.lean), [Routing](../MlKem/AVX2/Routing.lean)
-  and [Network](../MlKem/AVX2/Network.lean) interpret data movement by explicit
-  lane maps. [Trace](../MlKem/AVX2/Trace.lean) exposes packed values before
+  and [Network](../MlKem/AVX2/Network.lean) specify data movement by explicit
+  lane maps. The generated programs refine these maps. The interpreter
+  lifts each invocation to the eight disjoint register pairs and uses
+  `8 / width` counter updates for each whole-register stage. [Trace](../MlKem/AVX2/Trace.lean) exposes packed values before
   restoring coefficient order. [Correspondence](../MlKem/AVX2/Correspondence.lean)
   proves the captured layouts are bijections and relates every individual
   snapshot to the field transform prefix.
@@ -96,7 +136,7 @@ handwritten models and the quotations. The forward reference evaluates the
 two parity subsequences directly. The convolution reference wraps the
 schoolbook product with a minus sign.
 
-Each `macK` record in the `ntt-v2` stream uses its inputs twice. The
+Each `macK` record in the `ntt-v3` stream uses its inputs twice. The
 [bridge](../interop/probe/bridge.rs) first treats them as NTT coordinates
 and checks the wide sum directly. It then invokes RustCrypto's vector NTT
 on both coefficient vectors, prepares the right operand, accumulates the

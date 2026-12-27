@@ -1,12 +1,13 @@
 import CryptoAutomation.Sequence
-import MlKem.Source.Generated
+import MlKem.Source.Network
 import MlKem.AVX2.Transform
 import MlKem.Machine.Product
 
 /-!
 The generated lane expressions, instantiated with the proved constants,
-use the actual iteration counts from the Rust wrappers. Structural models
-supply the array loop, table lookup and register routing.
+use the actual iteration counts from the Rust wrappers. The AVX2 program
+also supplies the shuffles and capture order. Structural models supply the
+array loop, table lookup and interpretation of register operations.
 -/
 namespace MlKem.Source
 open Machine
@@ -42,7 +43,15 @@ def inverseOp (s : Stage) (b : Nat) (p : I16 × I16) :=
   let z := mont (factor (s.invIndex b))
   inversePair p.1 p.2 z (z * qinv) Q
 
-theorem forwardOp_eq : forwardOp = Machine.forwardOp := rfl
+/-- Check the scalar assignments before instantiating the power table. -/
+theorem forwardPair_eq (a b z zq q : I16) :
+    forwardPair a b z zq q = (a + fqmul b z zq q, a - fqmul b z zq q) := rfl
+
+theorem forwardOp_eq : forwardOp = Machine.forwardOp := by
+  funext s b p
+  unfold forwardOp
+  rw [forwardPair_eq]
+  rfl
 
 theorem inverseOp_eq : inverseOp = Machine.inverseOp := by
   funext s b p
@@ -93,10 +102,16 @@ def accumStep (i : Nat) (v : I32 × I32) (p : Lanes × Lanes) : I32 × I32 :=
   let w := Product.prepare b.1 b.2 r2 (r2 * qinv) g (g * qinv)
   Product.step v.1 v.2 a.1 a.2 w.1 w.2.1 w.2.2
 
+/-- Keep the two cross terms explicit before substituting prepared factors. -/
+theorem step_eq (c0 c1 : I32) (a b x y g : I16) :
+    Product.step c0 c1 a b x y g =
+      (c0 + (Product.extend_u16 a * x.signExtend 32 + Product.extend_u16 b * g.signExtend 32),
+       c1 + (Product.extend_u16 a * y.signExtend 32 + Product.extend_u16 b * x.signExtend 32)) := rfl
+
 theorem accumStep_eq {i : Nat} (hi : i < 128) (v : I32 × I32) (p : Poly × Poly) :
     accumStep i v (loadPair p) = Machine.accumStep i v (loadPair p) := by
   simp only [accumStep, Machine.accumStep, loadPair, load, coord_map _ _ hi,
-    Prod.map, Product.step, unsigned_left]
+    Prod.map, step_eq, unsigned_left]
   rfl
 
 def accumulate (ps : List (Lanes × Lanes)) : Lanes :=
@@ -130,32 +145,20 @@ theorem product_correct (a b : Poly) :
 
 namespace Simd
 
-def twiddle (i : Nat) : I16 × I16 :=
-  let z := mont (factor i)
-  (z, z * qinv)
-
-def forwardOp (s : Stage) (b : Nat) (p : I16 × I16) :=
-  butterfly p.1 p.2 (twiddle (s.fwdIndex b))
-
-def inverseOp (s : Stage) (b : Nat) (p : I16 × I16) :=
-  inverse_butterfly p.1 p.2 (twiddle (s.invIndex b))
-
-theorem reduce_eq : reduce = barrett := rfl
-theorem forwardOp_eq : forwardOp = Machine.forwardOp := rfl
-theorem inverseOp_eq : inverseOp = AVX2.lazyOp := rfl
-
 def forward (x : Lanes) :=
-  (AVX2.forwardShort forwardOp (AVX2.forwardLong forwardOp x)).map
-    fun a => canonical (reduce a)
+  (forwardProgram x).lanes.map fun a => canonical (reduce a)
 
 def inverse (x : Lanes) :=
-  let midpoint := (AVX2.inverseShort inverseOp x).map reduce
   let scale := mont invScale
-  (AVX2.inverseLong inverseOp midpoint).map fun a => canonical (multiply a (scale, scale * qinv))
+  (inverseProgram x).lanes.map fun a => canonical (multiply a (scale, scale * qinv))
 
-theorem forward_eq (x : Lanes) : forward x = AVX2.forward x := rfl
+theorem forward_eq (x : Lanes) : forward x = AVX2.forward x := by
+  rw [forward, forwardProgram_eq]
+  rfl
 
-theorem inverse_eq (x : Lanes) : inverse x = AVX2.inverse x := rfl
+theorem inverse_eq (x : Lanes) : inverse x = AVX2.inverse x := by
+  rw [inverse, inverseProgram_eq]
+  rfl
 
 theorem forward_direct (x : Poly) : forward (load x) = load (direct x) := by
   rw [forward_eq, AVX2.forward_direct]

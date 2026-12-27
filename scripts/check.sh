@@ -20,6 +20,7 @@ lake env leanexport MlKem -- \
     MlKem.Source.forward_direct MlKem.Source.inverse_correct \
     MlKem.Source.product_correct MlKem.Source.accumulate_correct \
     MlKem.ntt_dot MlKem.Source.dot_correct MlKem.Source.Simd.dot_correct \
+    MlKem.Source.Simd.origins MlKem.Source.Simd.forwardProgram_eq MlKem.Source.Simd.inverseProgram_eq \
     MlKem.Source.Simd.forward_direct MlKem.Source.Simd.inverse_correct \
     MlKem.AVX2.schedule_slot MlKem.AVX2.layout_inverse \
     MlKem.Source.Simd.forwardTrace_agree MlKem.Source.Simd.forwardTrace_coefficient \
@@ -29,6 +30,11 @@ lake env leanexport MlKem -- \
 
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 python3 scripts/extract.py --check
+if [[ ${1:-} == --all ]]; then
+    python3 tests/source.py --proof-tests
+else
+    python3 tests/source.py
+fi
 python3 scripts/prepare.py
 lake build compare
 cargo fmt --manifest-path interop/Cargo.toml --check

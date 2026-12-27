@@ -27,3 +27,19 @@ pub(crate) fn probe_avx(
     let _ = (input, inverse);
     None
 }
+
+#[allow(
+    unsafe_code,
+    reason = "AVX2 runtime dispatch with the crate's CPU check"
+)]
+pub(crate) fn probe_shuffles() -> Option<[[i16; 256]; 4]> {
+    #[cfg(all(
+        any(target_arch = "x86", target_arch = "x86_64"),
+        target_feature = "sse2"
+    ))]
+    if avx2_cpuid::get() {
+        // SAFETY: the shuffle probe requires exactly the feature checked above.
+        return Some(unsafe { avx2::trace_shuffles() });
+    }
+    None
+}

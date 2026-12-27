@@ -56,9 +56,12 @@ unreduced word before the next butterfly.
 [Selected Rust bodies](MlKem/Source/Generated.lean) are generated directly from
 the hash-pinned `ml-kem 0.3.8` and `module-lattice 0.2.7` archives. A small
 [Lean grammar](MlKem/Source/Syntax.lean) interprets their casts, shifts,
-assignments and lane arithmetic. Handwritten models supply array loops,
-table construction and register routing. CI regenerates the quotations and
-checks executable traces from the original crates.
+assignments, lane arithmetic and shuffle immediates. The [AVX2 extractor](scripts/network.py)
+also translates the layer order, widths, table parameters and shuffles.
+[Lean checks the resulting programs](MlKem/Source/Network.lean) against
+independent layout formulas, including every captured stage. Handwritten
+models supply the intrinsic semantics, loop geometry and table construction.
+CI regenerates the quotations and checks executable traces from the original crates.
 
 The theorems are about the resulting Lean terms. The [correspondence
 map](docs/source.md) lists the manual steps and unverified boundary, including
@@ -85,7 +88,7 @@ two shell commands use Cargo's locked dependencies and prepare instrumented copi
 
 | Full suite | Records | Independent comparison |
 |---|---:|---|
-| Roots and Montgomery constants | 1 | Powers, inverse multiples, gamma and scale |
+| Tables and register positions | 1 | Powers, inverse multiples, gamma, scale and 1,024 shuffle labels on AVX2 |
 | Forward and inverse | 588 | Six edge inputs, all 256 basis vectors and 32 samples in each direction |
 | MAC and inner product | 136 | 34 families for each K from 1 to 4, checking both the NTT-domain sum and the coefficient result |
 | Negacyclic products | 34 | Schoolbook convolution including $X^{255}X=-1$ |
@@ -101,7 +104,9 @@ Matched 759 records, 1053696 portable and 1053696 AVX2 signed stage lanes.
 [Negative controls](tests/negative.py) deliberately alter one coefficient,
 drop a record and repeat a label. A mismatch identifies the case, direction,
 layer and lane. For example, changing one packed register value reports
-`fwd/zero AVX2 len=2 lane 31`.
+`fwd/zero AVX2 len=2 lane 31`. A second [set of controls](tests/source.py)
+checks ten edits in memory before any instrumentation. Changing an AVX2
+selector from `0x20` to `0x21` must fail the Lean routing proof at lane zero.
 
 ## Review in five minutes
 

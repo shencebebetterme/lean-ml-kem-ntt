@@ -122,12 +122,13 @@ def main():
     (kem / "lean_probe.rs").write_bytes((PROBE / "bridge.rs").read_bytes())
     with (kem / "algebra.rs").open("a") as out:
         out.write("\npub(crate) fn probe_gamma(i: usize) -> u16 { GAMMA[i].0 }\n")
-        out.write("pub(crate) use montgomery::probe_avx;\n")
+        out.write("pub(crate) use montgomery::{probe_avx, probe_shuffles};\n")
     simd = kem / "algebra" / "montgomery" / "avx2.rs"
     original = simd.read_text()
     with simd.open("a") as out:
         for name in ("ntt", "ntt_inverse"):
             out.write("\n" + trace_avx(original, name) + "\n")
+        out.write("\n" + (PROBE / "shuffle.rs").read_text())
     with (kem / "algebra" / "montgomery.rs").open("a") as out:
         out.write("\n" + (PROBE / "simd.rs").read_text())
     print("Prepared hash-checked ml-kem 0.3.8 and module-lattice 0.2.7")

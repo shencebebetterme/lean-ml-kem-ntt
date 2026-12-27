@@ -102,6 +102,16 @@ pair operation. It checks both operand addresses, the chosen output side and
 the table index. This permits a lazy inverse sum in the packed backend while
 keeping the same routing argument.
 
+How do those formulas connect to the actual calls? [The register
+interpreter](../MlKem/Source/Registers.lean) treats a shuffle as a function
+of two registers of lane labels. Its `none` case represents zero fill.
+[The program proof](../MlKem/Source/Network.lean) checks four tables of
+256 origins using `crypto_table`, then replaces the generated shuffles by
+their mathematical permutations. Now the two programs agree by reduction
+on the first table index, block offset and operation at each stage. Each
+equality returns the complete snapshot array as well as the final register
+state. This lets the same proof serve the inner product and the explorer.
+
 ## 5. Explain an intermediate mismatch
 
 The [explorer](trace/) opens with a signed difference of one modulus.

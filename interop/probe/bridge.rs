@@ -39,6 +39,10 @@ pub fn tables() -> ([i16; 128], [i16; 128], [u16; 128], [i16; 4]) {
     )
 }
 
+pub fn shuffles() -> Option<[[i16; 256]; 4]> {
+    crate::algebra::probe_shuffles()
+}
+
 pub fn transform(xs: &Coefficients, inverse: bool) -> (Trace, Option<Trace>, Coefficients) {
     let f = elements(xs);
     let mut trace = [[0; 256]; 7];
