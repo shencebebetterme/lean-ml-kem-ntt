@@ -23,6 +23,14 @@ private def square := Source.forward (load (basis 2))
 #guard Source.inverse (Source.multiply (Source.forward (load (basis 255)))
   (Source.forward (load (basis 1)))) == load ((basis 0).map fun x => -x)
 
+-- With a single inverse, the empty dot is zero and four wrapped products give -4.
+private def wraps := List.replicate 4 (load (basis 255), load (basis 1))
+private def minusFour := load ((basis 0).map fun x => -(4*x))
+#guard Source.dot [] == load zeroPoly
+#guard Source.Simd.dot [] == load zeroPoly
+#guard Source.dot wraps == minusFour
+#guard Source.Simd.dot wraps == minusFour
+
 -- The first inverse sum can differ by *two* moduli. Both traces use
 -- generated arithmetic, and snapshot 2 is taken before the midpoint.
 private def maximum := load (Vector.replicate 256 (3328 : F))

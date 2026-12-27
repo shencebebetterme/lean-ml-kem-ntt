@@ -1,8 +1,8 @@
 //! Appended to the private crate root in a disposable, hash-checked build tree.
 //! All inputs to this harness are public deterministic test data.
 use crate::algebra::{
-    BaseField, Elem, Ntt, NttInverse, NttPolynomial, NttVector, Polynomial, multiply_accumulate,
-    prepare, probe_avx, probe_gamma,
+    BaseField, Elem, Ntt, NttInverse, NttPolynomial, NttVector, Polynomial, Vector,
+    multiply_accumulate, prepare, probe_avx, probe_gamma,
 };
 use array::{
     Array, ArraySize,
@@ -76,22 +76,29 @@ pub fn convolution(x: &Coefficients, y: &Coefficients) -> Coefficients {
     coefficients(&product.ntt_inverse().0)
 }
 
-fn mac<K: ArraySize>(pairs: &[Pair]) -> Coefficients {
+fn products<K: ArraySize>(pairs: &[Pair]) -> (Coefficients, Coefficients) {
     let a = NttVector::<K>::new(Array::from_fn(|i| {
         NttPolynomial::new(elements(&pairs[i].0))
     }));
     let b = NttVector::<K>::new(Array::from_fn(|i| {
         NttPolynomial::new(elements(&pairs[i].1))
     }));
-    coefficients(&multiply_accumulate(&a, &prepare(&b)).0)
+    let mac = multiply_accumulate(&a, &prepare(&b));
+
+    // Interpret the same inputs as coefficients. Exercise the vector NTT,
+    // preparation, wide accumulation and a single dispatched inverse.
+    let x = Vector::<K>::new(Array::from_fn(|i| Polynomial::new(elements(&pairs[i].0))));
+    let y = Vector::<K>::new(Array::from_fn(|i| Polynomial::new(elements(&pairs[i].1))));
+    let dot = multiply_accumulate(&x.ntt(), &prepare(&y.ntt())).ntt_inverse();
+    (coefficients(&mac.0), coefficients(&dot.0))
 }
 
-pub fn accumulate(pairs: &[Pair]) -> Coefficients {
+pub fn mac_and_dot(pairs: &[Pair]) -> (Coefficients, Coefficients) {
     match pairs.len() {
-        1 => mac::<U1>(pairs),
-        2 => mac::<U2>(pairs),
-        3 => mac::<U3>(pairs),
-        4 => mac::<U4>(pairs),
+        1 => products::<U1>(pairs),
+        2 => products::<U2>(pairs),
+        3 => products::<U3>(pairs),
+        4 => products::<U4>(pairs),
         _ => panic!("K must be in 1..=4"),
     }
 }

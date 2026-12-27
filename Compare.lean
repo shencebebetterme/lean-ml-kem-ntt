@@ -89,13 +89,16 @@ private def viewerData (records : Array Json) : Json :=
     ("montgomery", toJson ((List.range 128).map fun i => (mont (factor i)).toInt))]
 
 private def mac (label : String) (k : Nat) (args : List String) : IO Unit := do
-  let some answer := args.getLast? | throw (IO.userError "missing sum")
-  let inputs ← args.dropLast.mapM input
-  unless inputs.length == 2*k do throw (IO.userError s!"{label} operand count")
+  let [answer,dot] := args.drop (2*k) | throw (IO.userError s!"{label} expected MAC and dot")
+  let inputs ← (args.take (2*k)).mapM input
   let pairs := (List.range k).map fun j => (inputs[2*j]!, inputs[2*j+1]!)
   expect (label ++ " machine") (unsigned (accumulate (pairs.map loadPair))) answer
   expect (label ++ " Rust quotations") (unsigned (MlKem.Source.accumulate (pairs.map loadPair))) answer
   expect (label ++ " spec") (unsigned (load (sumNTT pairs))) answer
+  let operands := pairs.map loadPair
+  expect (label ++ " schoolbook dot") (unsigned (load (dotSpec pairs))) dot
+  expect (label ++ " portable dot") (unsigned (Source.dot operands)) dot
+  expect (label ++ " AVX2 dot") (unsigned (Source.Simd.dot operands)) dot
 
 private def convolution (label : String) (args : List String) : IO Unit := do
   let [x,y,answer] := args | throw (IO.userError "bad product record")
@@ -125,9 +128,9 @@ def main (args : List String) : IO Unit := do
   let mut records := #[]
   let stdin ← IO.getStdin
   let avx2 ← match (← stdin.getLine).trimAscii.toString with
-    | "ntt-v1 avx2=true" => pure true
-    | "ntt-v1 avx2=false" => pure false
-    | _ => throw (IO.userError "expected ntt-v1 feature header")
+    | "ntt-v2 avx2=true" => pure true
+    | "ntt-v2 avx2=false" => pure false
+    | _ => throw (IO.userError "expected ntt-v2 feature header")
   let mut missing := expected all
   let mut stages := 0
   repeat

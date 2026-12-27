@@ -45,7 +45,8 @@ fn products(label: &str, pairs: &[Pair; 4]) {
         for (a, b) in &pairs[..k] {
             write!(line, " {} {}", csv(a), csv(b)).unwrap();
         }
-        println!("{line} {}", csv(&lean_probe::accumulate(&pairs[..k])));
+        let (mac, dot) = lean_probe::mac_and_dot(&pairs[..k]);
+        println!("{line} {} {}", csv(&mac), csv(&dot));
     }
     let (x, y) = &pairs[0];
     println!(
@@ -72,7 +73,7 @@ fn main() {
         target_feature = "sse2"
     )))]
     let has_avx2 = false;
-    println!("ntt-v1 avx2={has_avx2}");
+    println!("ntt-v2 avx2={has_avx2}");
     let (z, z_inv, g, scale) = lean_probe::tables();
     println!(
         "tables constants {} {} {} {}",

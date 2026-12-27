@@ -19,6 +19,7 @@ lake env leanexport MlKem -- \
     MlKem.AVX2.roundtrip MlKem.AVX2.forwardTrace_correct MlKem.AVX2.inverseTrace_correct \
     MlKem.Source.forward_direct MlKem.Source.inverse_correct \
     MlKem.Source.product_correct MlKem.Source.accumulate_correct \
+    MlKem.ntt_dot MlKem.Source.dot_correct MlKem.Source.Simd.dot_correct \
     MlKem.Source.Simd.forward_direct MlKem.Source.Simd.inverse_correct \
     MlKem.AVX2.schedule_slot MlKem.AVX2.layout_inverse \
     MlKem.Source.Simd.forwardTrace_agree MlKem.Source.Simd.forwardTrace_coefficient \

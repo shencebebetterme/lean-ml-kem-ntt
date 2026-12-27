@@ -94,8 +94,18 @@ constructed set of unique record labels. It verifies lane counts and values
 for each stage, all tables in the stream, and final outputs from both the
 handwritten models and the quotations. The forward reference evaluates the
 two parity subsequences directly. The convolution reference wraps the
-schoolbook product with a minus sign. [negative.py](../tests/negative.py)
-corrupts fields, duplicates or drops records and checks where rejection occurs.
+schoolbook product with a minus sign.
+
+Each `macK` record in the `ntt-v2` stream uses its inputs twice. The
+[bridge](../interop/probe/bridge.rs) first treats them as NTT coordinates
+and checks the wide sum directly. It then invokes RustCrypto's vector NTT
+on both coefficient vectors, prepares the right operand, accumulates the
+products and invokes one inverse. The checker compares this second output
+against the two [quoted pipelines and the independent sum of convolutions](../MlKem/Dot.lean).
+The bridge exercises K from 1 through 4. The empty list is covered by Lean
+and its smoke tests.
+
+[negative.py](../tests/negative.py) corrupts fields, duplicates or drops records and checks where rejection occurs.
 An AVX2 host also exercises a portable-only stream with SIMD fields removed.
 
 The Lean checker and [viewer export](trace/) both use the same

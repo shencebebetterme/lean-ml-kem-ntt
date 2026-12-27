@@ -65,6 +65,16 @@ partial convolution gives [`ntt_schoolbook`](../MlKem/Product.lean).
 [Transform.lean](../MlKem/Transform.lean) cancels the inverse scaling
 and proves both round trips.
 
+[Dot.lean](../MlKem/Dot.lean) keeps a single coordinate $i$ fixed while
+folding over a list of pairs. Its invariant equates two residues to
+coordinate $i$ of the NTT of the running coefficient sum. Each step
+uses `ntt_add` and `ntt_schoolbook`. Extensionality over all 128 pairs
+proves `ntt_dot` for any length. In the executable pipeline, each input
+pair contributes two signed products to each i32 accumulator. The bound
+of eight products permits four pairs. After finishing those accumulators
+we can cancel just one inverse against `ntt_dot`. For example, four
+copies of $X^{255}X$ give the constant $-4$, represented by 3325.
+
 ## 4. Justify executable words and indices
 
 [`Rep k a x`](../MlKem/Machine/Butterfly.lean) combines a strict magnitude

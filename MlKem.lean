@@ -20,3 +20,4 @@ import MlKem.AVX2.Trace
 import MlKem.AVX2.Correspondence
 import MlKem.Source.Refinement
 import MlKem.Source.Trace
+import MlKem.Dot

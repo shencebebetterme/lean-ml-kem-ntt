@@ -23,8 +23,12 @@ theorem product_correct (a b : Poly) :
 on 16- and 32-bit words. The right side is a signed convolution with
 wraparound. The [AVX2 statement](MlKem/Source/Refinement.lean) substitutes a
 separate register layout and a different inverse reduction schedule.
-A second result, `Source.accumulate_correct`, handles every list of up to
-four polynomial pairs.
+
+[The inner-product proofs](MlKem/Dot.lean) extend this to **a sum of up to
+four products with one final inverse**. Both `Source.dot_correct` and
+`Source.Simd.dot_correct` start with coefficients. The reference simply
+adds the schoolbook results. The algebraic lemma `ntt_dot` works for
+arbitrarily many pairs. The length bound enters at the wide accumulator.
 
 ## Why do 1643 and −1686 both pass?
 
@@ -83,7 +87,7 @@ two shell commands use Cargo's locked dependencies and prepare instrumented copi
 |---|---:|---|
 | Roots and Montgomery constants | 1 | Powers, inverse multiples, gamma and scale |
 | Forward and inverse | 588 | Six edge inputs, all 256 basis vectors and 32 samples in each direction |
-| Multiply-accumulate | 136 | 34 input families at each of K = 1, 2, 3, 4 |
+| MAC and inner product | 136 | 34 families for each K from 1 to 4, checking both the NTT-domain sum and the coefficient result |
 | Negacyclic products | 34 | Schoolbook convolution including $X^{255}X=-1$ |
 
 This covers **1,053,696 signed intermediate values per available backend**.
@@ -121,7 +125,9 @@ layer and lane. For example, changing one packed register value reports
 and [Barrett](MlKem/Machine/Barrett.lean) use `word_exact` and `word_bounds`
 for signed arithmetic. [Source.Refinement](MlKem/Source/Refinement.lean)
 uses the generic encoded-fold lemma and `word_exact` to justify reading a
-zero-extended unsigned input as a signed operand. The CI proof audit uses `#crypto_audit`.
+zero-extended unsigned input as a signed operand. [Dot](MlKem/Dot.lean)
+uses `Sequence.fold_rel` to relate a pair of residues to a complete
+polynomial. The CI proof audit uses `#crypto_audit`.
 
 [lean-crypto-automation](https://github.com/shencebebetterme/lean-crypto-automation)
 is pinned as a [local Lake dependency](vendor/lean-crypto-automation/UPSTREAM).
