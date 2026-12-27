@@ -1,3 +1,4 @@
+import CryptoAutomation.Bounds
 import MlKem.Layout
 
 /-! Signed Rust lane primitives as bit-vectors. Arithmetic right shifts use
@@ -50,25 +51,16 @@ theorem mul_bounds {x y : Int} {a b : Nat} (hx : x.natAbs ≤ a) (hy : y.natAbs 
 def wideMul (x y : I16) : I32 := x.signExtend 32 * y.signExtend 32
 
 theorem wideMul_exact (x y : I16) : (wideMul x y).toInt = x.toInt * y.toInt := by
-  rw [wideMul, BitVec.toInt_mul, BitVec.toInt_signExtend_of_le (by decide),
-    BitVec.toInt_signExtend_of_le (by decide)]
-  have hx := signed_range x
-  have hy := signed_range y
-  have := mul_bounds (x := x.toInt) (y := y.toInt) (a := 32768) (b := 32768)
-    (by omega) (by omega)
-  apply bmod32
-  omega
+  unfold wideMul
+  word_exact
 
 def hi16 (x : I32) : I16 := (x.sshiftRight 16).setWidth 16
 def mulHi (x y : I16) := hi16 (wideMul x y)
 
 /-- A narrowing cast on a shifted signed word. -/
 theorem hi16_exact (x : I32) : (hi16 x).toInt = x.toInt / 65536 := by
-  rw [hi16, ← BitVec.signExtend_eq_setWidth_of_le _ (by decide),
-    BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (by decide), BitVec.toInt_sshiftRight,
-    Int.shiftRight_eq_div_pow]
-  have h : Fits32 x.toInt := ⟨x.le_toInt, BitVec.toInt_lt⟩
-  exact bmod16 (by omega)
+  unfold hi16
+  word_exact
 
 theorem mulHi_exact (x y : I16) : (mulHi x y).toInt = x.toInt * y.toInt / 65536 := by
   rw [mulHi, hi16_exact, wideMul_exact]

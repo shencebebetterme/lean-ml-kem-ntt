@@ -1,3 +1,4 @@
+import CryptoAutomation.Table
 import MlKem.Roots
 
 /-!
@@ -65,13 +66,11 @@ theorem permute_undo {α : Type} [Inhabited α] (p q r : Perm) (a : Buffer α)
   intro i hi
   rw [read_permute _ _ hi, read_permute _ _ (hq i hi), h _ hi, read_permute _ _ hi]
 
-set_option maxRecDepth 4096 in
 theorem shuffle_table : ∀ i, i < 256 →
     halves i < 256 ∧ quarters i < 256 ∧ split i < 256 ∧ join i < 256 ∧
     halves (halves i) = i ∧ quarters (quarters i) = i ∧
     split (join i) = i ∧ join (split i) = i := by
-  apply check_range
-  decide +kernel
+  crypto_table
 
 variable {α : Type} [Inhabited α]
 

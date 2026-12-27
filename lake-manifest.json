@@ -1,6 +1,14 @@
 {"version": "1.3.0",
  "packagesDir": ".lake/packages",
- "packages": [],
+ "packages":
+ [{"type": "path",
+   "scope": "",
+   "name": "«lean-crypto-automation»",
+   "manifestFile": "lake-manifest.json",
+   "inherited": false,
+   "dir": "vendor/lean-crypto-automation",
+   "copy": false,
+   "configFile": "lakefile.toml"}],
  "name": "«ml-kem-ntt»",
  "lakeDir": ".lake",
  "fixedToolchain": false}

@@ -1,3 +1,4 @@
+import CryptoAutomation.Table
 import MlKem.AVX2.Shuffle
 
 /-! Prove the lane sources and the block that supplies each twiddle. -/
@@ -35,16 +36,15 @@ abbrev Matches (s : Stage) (p : Perm) (r : Nat → Route) (i : Nat) : Prop :=
 
 def Correct (s : Stage) (p : Perm) (r : Nat → Route) := ∀ i, i < 256 → Matches s p r i
 
-set_option maxRecDepth 4096
 set_option maxHeartbeats 800000
 
-theorem route128 : Correct .l128 id (long 8) := by apply check_range; decide +kernel
-theorem route64 : Correct .l64 id (long 4) := by apply check_range; decide +kernel
-theorem route32 : Correct .l32 id (long 2) := by apply check_range; decide +kernel
-theorem route16 : Correct .l16 id (long 1) := by apply check_range; decide +kernel
-theorem route8 : Correct .l8 packed8 (short 8) := by apply check_range; decide +kernel
-theorem route4 : Correct .l4 packed4 (short 4) := by apply check_range; decide +kernel
-theorem route2 : Correct .l2 packed2 (short 2) := by apply check_range; decide +kernel
+theorem route128 : Correct .l128 id (long 8) := by crypto_table
+theorem route64 : Correct .l64 id (long 4) := by crypto_table
+theorem route32 : Correct .l32 id (long 2) := by crypto_table
+theorem route16 : Correct .l16 id (long 1) := by crypto_table
+theorem route8 : Correct .l8 packed8 (short 8) := by crypto_table
+theorem route4 : Correct .l4 packed4 (short 4) := by crypto_table
+theorem route2 : Correct .l2 packed2 (short 2) := by crypto_table
 
 variable {α : Type} [Inhabited α]
 

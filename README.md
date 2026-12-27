@@ -44,8 +44,8 @@ This repository addresses functional correctness of the transform and product.
 
 With [elan](https://github.com/leanprover/elan), [rustup](https://rustup.rs/)
 and Python 3.10 or newer on Linux, run one of the following commands. Lean
-4.35.0 and Rust 1.94.0 are pinned. The Lean library depends only on the bundled
-toolchain.
+4.35.0 and Rust 1.94.0 are pinned. The Lean build uses the bundled toolchain and a local
+snapshot of the automation library.
 
 ```sh
 scripts/check.sh --lean   # build, regressions, axiom audit, leanchecker and Nanoda
@@ -91,3 +91,17 @@ layer and lane. For example, changing one packed register value reports
 5. [Run the independent kernel](scripts/check.sh) and inspect the
    [axiom allowlist](tests/nanoda.json). CI accepts only `propext`,
    `Quot.sound` and `Classical.choice` in the exported proofs.
+
+## Shared Lean tooling
+
+[Roots](MlKem/Roots.lean) and [Routing](MlKem/AVX2/Routing.lean) use
+`crypto_table` for finite public index identities. [Lane](MlKem/Machine/Lane.lean)
+and [Barrett](MlKem/Machine/Barrett.lean) use `word_exact` and `word_bounds`
+for signed arithmetic. [Source.Refinement](MlKem/Source/Refinement.lean)
+uses the generic encoded-fold lemma. The CI proof audit uses `#crypto_audit`.
+
+[lean-crypto-automation](https://github.com/shencebebetterme/lean-crypto-automation)
+is pinned as a [local Lake dependency](vendor/lean-crypto-automation/UPSTREAM).
+This keeps CI independent of cross-repository credentials. The check script
+verifies the SHA-256 manifest before building. Regenerate the snapshot with
+the upstream `scripts/vendor.py` and review the diff when upgrading.

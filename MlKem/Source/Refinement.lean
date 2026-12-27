@@ -1,3 +1,4 @@
+import CryptoAutomation.Sequence
 import MlKem.Source.Generated
 import MlKem.AVX2.Transform
 import MlKem.Machine.Product
@@ -98,15 +99,6 @@ theorem accumStep_eq {i : Nat} (hi : i < 128) (v : I32 × I32) (p : Poly × Poly
     Prod.map, Product.step, unsigned_left]
   rfl
 
-/-- Local agreement on inputs in the image of an encoding suffices. -/
-theorem fold_map_eq {α β σ : Type} {encode : α → β} {f g : σ → β → σ}
-    (step : ∀ v p, f v (encode p) = g v (encode p)) (ps : List α) (v : σ) :
-    (ps.map encode).foldl f v = (ps.map encode).foldl g v := by
-  induction ps generalizing v with
-  | nil => simp
-  | cons p ps ih =>
-    rw [List.map_cons, List.foldl_cons, List.foldl_cons, step, ih]
-
 def accumulate (ps : List (Lanes × Lanes)) : Lanes :=
   assemble fun i =>
     let v := ps.foldl (accumStep i) (0,0)
@@ -116,7 +108,7 @@ theorem accumulate_eq (ps : List (Poly × Poly)) :
     accumulate (ps.map loadPair) = Machine.accumulate (ps.map loadPair) := by
   apply coord_ext
   intro i hi
-  rw [accumulate, Machine.accumulate, assemble_coord _ hi, assemble_coord _ hi, fold_map_eq (accumStep_eq hi)]
+  rw [accumulate, Machine.accumulate, assemble_coord _ hi, assemble_coord _ hi, CryptoAutomation.Sequence.fold_map_eq (accumStep_eq hi)]
   rfl
 
 theorem accumulate_correct (ps : List (Poly × Poly)) (hk : ps.length ≤ 4) :

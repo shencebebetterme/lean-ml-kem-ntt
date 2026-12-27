@@ -1,3 +1,4 @@
+import CryptoAutomation.Table
 import MlKem.Layout
 
 /-!
@@ -37,19 +38,12 @@ theorem gamma_pow (i : Nat) : gamma i ^ 128 = -1 := by
   rw [gamma, power_mul, root_period, show (2 * rev7 i + 1) * 128 % 256 = 128 by omega,
     root_half]
 
-/-- Bridge a bounded universal statement to a Boolean table certificate. -/
-theorem check_range {n : Nat} {p : Nat → Prop} [DecidablePred p]
-    (h : (List.range n).all (fun i => decide (p i)) = true) : ∀ i, i < n → p i := by
-  simpa only [List.all_eq_true, List.mem_range, decide_eq_true_eq] using h
-
 /-- Shift-and-OR definition used in module-lattice's constant builder. -/
 def rustRev (x : Nat) :=
   (List.range 7).foldl (fun out i => out ||| (((x >>> i) &&& 1) <<< (6 - i))) 0
 
-set_option maxRecDepth 4096 in
 theorem bitrev_table : ∀ i, i < 128 → rustRev i = rev7 i ∧ rev7 i < 128 ∧ rev7 (rev7 i) = i := by
-  apply check_range
-  decide +kernel
+  crypto_table
 
 namespace Stage
 
@@ -60,23 +54,19 @@ theorem table_bounds (s : Stage) : ∀ b, b < s.blocks →
   unfold fwdIndex invIndex
   omega
 
-set_option maxRecDepth 4096 in
 theorem inverse_exponents (s : Stage) : ∀ b, b < s.blocks →
     rev7 (s.fwdIndex b) + rev7 (s.invIndex b) = 128 := by
-  apply check_range
-  cases s <;> decide +kernel
+  cases s <;> crypto_table
 
 theorem inverse_twiddle (s : Stage) {b : Nat} (hb : b < s.blocks) :
     zeta (s.fwdIndex b) * zeta (s.invIndex b) = -1 := by
   rw [zeta, zeta, ← Semiring.pow_add, s.inverse_exponents b hb, root_half]
 
 /- Child selection changes the exponent by 128, i.e. a sign. -/
-set_option maxRecDepth 4096 in
 theorem phase_exponents (s : Stage) : ∀ i, i < 128 →
     ((2 * rev7 i + 1) * s.half) % 256 =
       rev7 (s.fwdIndex (i / s.len)) + (if i % s.len < s.half then 0 else 128) := by
-  apply check_range
-  cases s <;> decide +kernel
+  cases s <;> crypto_table
 
 theorem phase (s : Stage) {i : Nat} (hi : i < 128) :
     gamma i ^ s.half =

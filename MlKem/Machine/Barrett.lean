@@ -12,15 +12,12 @@ theorem reciprocal : ((2^26 + 3329 / 2) / 3329 : Nat) = 20159 := by decide
 
 theorem biased_high_fits (a : I16) : Fits16 ((mulHi a 20159).toInt + 512) := by
   rw [mulHi_exact, show (20159 : I16).toInt = 20159 by decide]
-  have := signed_range a
-  omega
+  word_bounds
 
 theorem quotient_exact (a : I16) :
     (quotient a).toInt = (a.toInt * 20159 / 65536 + 512) / 1024 := by
-  rw [quotient, BitVec.toInt_sshiftRight, BitVec.toInt_add, Int.shiftRight_eq_div_pow,
-    show (512 : I16).toInt = 512 by decide, bmod16 (biased_high_fits a), mulHi_exact,
-    show (20159 : I16).toInt = 20159 by decide]
-  rfl
+  unfold quotient mulHi hi16 wideMul
+  word_exact
 
 theorem centered_bound (a : I16) :
     -1664 ≤ a.toInt - (quotient a).toInt * 3329 ∧
