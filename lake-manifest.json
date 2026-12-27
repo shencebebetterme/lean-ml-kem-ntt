@@ -1,0 +1,6 @@
+{"version": "1.3.0",
+ "packagesDir": ".lake/packages",
+ "packages": [],
+ "name": "«ml-kem-ntt»",
+ "lakeDir": ".lake",
+ "fixedToolchain": false}

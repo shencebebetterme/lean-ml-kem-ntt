@@ -1,0 +1,4 @@
+/.lake/
+/interop/target/
+/.build/
+__pycache__/
