@@ -1,6 +1,6 @@
 import MlKem
 
-/-! Streaming comparison of portable Rust stages, dispatch outputs and Lean.
+/-! Streaming comparison of signed portable and packed AVX2 stages, dispatch outputs and Lean.
 The coverage manifest is independent of the Rust emitter. -/
 
 open MlKem MlKem.Machine
@@ -35,16 +35,24 @@ private def tables (args : List String) : IO Unit := do
   expect "gamma" ((List.range 128).map (fun i => Int.ofNat (baseFactor i).val)) gs
   expect "scales" ([mont invScale, mont invScale * qinv, qinv, mont 65536].map (·.toInt)) scales
 
-private def transform (label : String) (inv : Bool) (args : List String) : IO Unit := do
+private def transform (label : String) (inv avx2 : Bool) (args : List String) : IO Unit := do
   let x :: tail := args | throw (IO.userError "missing polynomial")
   let some answer := tail.getLast? | throw (IO.userError "missing result")
-  unless tail.length == 8 do throw (IO.userError "expected seven stage dumps and one final result")
+  let n := if avx2 then 15 else 8
+  unless tail.length == n do throw (IO.userError s!"{label} expected {n} output fields")
   let p ← input x
   let mut v := load p
   for s in (if inv then schedule.reverse else schedule), row in tail.dropLast do
     let op := if inv then inverseOp s else forwardOp s
     v := s.loop op v 128
     expect s!"{label} len={s.len}" (signed v) row
+  let packed := if inv then AVX2.inverseTrace (load p) else AVX2.forwardTrace (load p)
+  if avx2 then
+    for s in (if inv then schedule.reverse else schedule), row in (tail.drop 7).dropLast,
+        lanes in packed.toList do
+      expect s!"{label} AVX2 len={s.len}" (signed lanes) row
+  let simd := if inv then AVX2.finishInverse packed[6] else AVX2.finishForward packed[6]
+  expect (label ++ " AVX2 model") (unsigned simd) answer
   let word := if inv then inverse (load p) else forward (load p)
   let spec := if inv then intt p else direct p
   expect (label ++ " machine") (unsigned word) answer
@@ -80,6 +88,10 @@ def main (args : List String) : IO Unit := do
   let all := args == ["--all"]
   unless args.isEmpty || all do throw (IO.userError "usage: compare [--all]")
   let stdin ← IO.getStdin
+  let avx2 ← match (← stdin.getLine).trimAscii.toString with
+    | "ntt-v1 avx2=true" => pure true
+    | "ntt-v1 avx2=false" => pure false
+    | _ => throw (IO.userError "expected ntt-v1 feature header")
   let mut missing := expected all
   let mut stages := 0
   repeat
@@ -93,11 +105,12 @@ def main (args : List String) : IO Unit := do
     match kind with
     | "tables" => tables fields
     | "fwd" | "inv" =>
-      transform label (kind == "inv") fields
+      transform label (kind == "inv") avx2 fields
       stages := stages + 7
     | "conv" => convolution label fields
     | _ =>
       let some k := (kind.drop 3).toString.toNat? | throw (IO.userError s!"bad kind {kind}")
       mac label k fields
   if let label :: _ := missing then throw (IO.userError s!"missing {label}")
-  IO.println s!"Matched {(expected all).length} records and {stages * 256} signed stage lanes."
+  let packed := if avx2 then stages * 256 else 0
+  IO.println s!"Matched {(expected all).length} records, {stages * 256} portable and {packed} AVX2 signed stage lanes."

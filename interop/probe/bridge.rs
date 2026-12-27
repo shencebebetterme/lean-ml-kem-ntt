@@ -2,7 +2,7 @@
 //! All inputs to this harness are public deterministic test data.
 use crate::algebra::{
     BaseField, Elem, Ntt, NttInverse, NttPolynomial, NttVector, Polynomial, multiply_accumulate,
-    prepare, probe_gamma,
+    prepare, probe_avx, probe_gamma,
 };
 use array::{
     Array, ArraySize,
@@ -39,7 +39,7 @@ pub fn tables() -> ([i16; 128], [i16; 128], [u16; 128], [i16; 4]) {
     )
 }
 
-pub fn transform(xs: &Coefficients, inverse: bool) -> (Trace, Coefficients) {
+pub fn transform(xs: &Coefficients, inverse: bool) -> (Trace, Option<Trace>, Coefficients) {
     let f = elements(xs);
     let mut trace = [[0; 256]; 7];
     // Compare the traced copy, original portable function and the original
@@ -62,7 +62,11 @@ pub fn transform(xs: &Coefficients, inverse: bool) -> (Trace, Coefficients) {
         dispatched, portable,
         "dispatched and portable transforms differ"
     );
-    (trace, coefficients(&dispatched))
+    let packed = probe_avx(&f, inverse).map(|(stages, answer)| {
+        assert_eq!(answer, dispatched, "AVX2 trace changed the result");
+        stages
+    });
+    (trace, packed, coefficients(&dispatched))
 }
 
 pub fn convolution(x: &Coefficients, y: &Coefficients) -> Coefficients {

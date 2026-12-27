@@ -62,6 +62,38 @@ def trace_copy(source, function):
     return pattern.sub(lambda m: f"{m[0]}\n    trace[{next(indices)}] = f;", body)
 
 
+def trace_avx(source, function):
+    """Snapshot the packed register pair *before* restoring coefficient order."""
+    start = source.index(f"pub(super) fn {function}(")
+    body = source[start:source.index("\n}", start) + 2]
+    body = '#[target_feature(enable = "avx2")]\n' + body.replace(
+        f"fn {function}(", f"fn trace_{function}(", 1
+    ).replace("U256>) ->", "U256>, trace: &mut [[i16; 256]; 7]) ->", 1)
+    wide = re.compile(rf"^    {function}_layer::<(\d+)>\(&mut v, &mut k\);$", re.M)
+    packed = re.compile(
+        r"^        let \(a, b\) = (?:inverse_)?butterfly\(a, b, "
+        r"lanes\(&NTT_(?:INVERSE_)?LEN_(\d+), i\)\);$", re.M
+    )
+    inverse = function == "ntt_inverse"
+    widths = ["8", "4", "2", "1"]
+    if wide.findall(body) != (widths[::-1] if inverse else widths):
+        raise ValueError(f"unexpected long AVX2 layers for {function}")
+    if packed.findall(body) != (widths[:3][::-1] if inverse else widths[:3]):
+        raise ValueError(f"unexpected short AVX2 layers for {function}")
+    long_steps = iter(range(3, 7) if inverse else range(4))
+    short_steps = iter(range(3) if inverse else range(4, 7))
+    body = wide.sub(lambda m: f"{m[0]}\n    trace[{next(long_steps)}] = store(v);", body)
+
+    def capture(match):
+        step = next(short_steps)
+        return f"""{match[0]}
+        let mut snapshot = [a; 16];
+        snapshot[1] = b;
+        trace[{step}][i * 32..i * 32 + 32].copy_from_slice(&store(snapshot)[..32]);"""
+
+    return packed.sub(capture, body)
+
+
 def main():
     BUILD.mkdir(exist_ok=True)
     lattice = unpack("module-lattice", "0.2.7",
@@ -79,6 +111,14 @@ def main():
     (kem / "lean_probe.rs").write_bytes((PROBE / "bridge.rs").read_bytes())
     with (kem / "algebra.rs").open("a") as out:
         out.write("\npub(crate) fn probe_gamma(i: usize) -> u16 { GAMMA[i].0 }\n")
+        out.write("pub(crate) use montgomery::probe_avx;\n")
+    simd = kem / "algebra" / "montgomery" / "avx2.rs"
+    original = simd.read_text()
+    with simd.open("a") as out:
+        for name in ("ntt", "ntt_inverse"):
+            out.write("\n" + trace_avx(original, name) + "\n")
+    with (kem / "algebra" / "montgomery.rs").open("a") as out:
+        out.write("\n" + (PROBE / "simd.rs").read_text())
     print("Prepared hash-checked ml-kem 0.3.8 and module-lattice 0.2.7")
 
 

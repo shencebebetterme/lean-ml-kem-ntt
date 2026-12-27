@@ -17,9 +17,9 @@ fn csv(xs: &[impl Display]) -> String {
 
 fn emit(label: &str, x: &Coefficients) {
     for (kind, inv) in [("fwd", false), ("inv", true)] {
-        let (stages, output) = lean_probe::transform(x, inv);
+        let (stages, packed, output) = lean_probe::transform(x, inv);
         let mut line = format!("{kind} {label} {}", csv(x));
-        for ys in stages {
+        for ys in stages.into_iter().chain(packed.into_iter().flatten()) {
             write!(line, " {}", csv(&ys)).unwrap();
         }
         println!("{line} {}", csv(&output));
@@ -62,11 +62,17 @@ fn main() {
         [flag] if flag == "--all" => true,
         _ => panic!("usage: ntt-oracle [--all]"),
     };
-    #[cfg(target_arch = "x86_64")]
-    eprintln!(
-        "RustCrypto runtime dispatch: AVX2 available = {}",
-        std::is_x86_feature_detected!("avx2")
-    );
+    #[cfg(all(
+        any(target_arch = "x86", target_arch = "x86_64"),
+        target_feature = "sse2"
+    ))]
+    let has_avx2 = std::is_x86_feature_detected!("avx2");
+    #[cfg(not(all(
+        any(target_arch = "x86", target_arch = "x86_64"),
+        target_feature = "sse2"
+    )))]
+    let has_avx2 = false;
+    println!("ntt-v1 avx2={has_avx2}");
     let (z, z_inv, g, scale) = lean_probe::tables();
     println!(
         "tables constants {} {} {} {}",
