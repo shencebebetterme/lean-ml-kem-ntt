@@ -302,6 +302,11 @@ fn verify(
             {
                 return Err("unsupported linked reference".into());
             }
+            if region.name == "sse"
+                && (width != 16 || !ins.ip_rel_memory_address().is_multiple_of(16))
+            {
+                return Err(format!("+{pc:#x} expected an aligned 16-byte mask").into());
+            }
             let start = offsets.displacement_offset();
             code[start..start + 4].fill(0);
             linked::mapped(file, ins.ip_rel_memory_address(), width, false)
@@ -338,8 +343,11 @@ fn verify(
 
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
-    let first = args.next().ok_or("expected an rlib or --linked PATH")?;
-    let linked = first == "--linked";
+    let first = args
+        .next()
+        .ok_or("expected an rlib, --linked PATH or --linked-sse PATH")?;
+    let sse = first == "--linked-sse";
+    let linked = first == "--linked" || sse;
     let path = if linked {
         args.next().ok_or("expected executable")?
     } else {
@@ -376,7 +384,12 @@ fn main() -> Result<()> {
             .map_err(|e| format!("{} {e}", region.name))?;
     }
     if linked {
-        for (size, region) in linked::encoders() {
+        let encoders = if sse {
+            linked::sse_encoders()
+        } else {
+            linked::encoders()
+        };
+        for (size, region) in encoders {
             verify(&file, &region, &mut rows, &mut stats, Some(size))
                 .map_err(|e| format!("{} {size} {e}", region.name))?;
         }

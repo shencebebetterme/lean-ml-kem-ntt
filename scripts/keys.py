@@ -11,7 +11,7 @@ from http.client import IncompleteRead
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
 
-from object_code import BUILD, MANIFEST, ROOT, TARGET
+from object_code import BUILD, ROOT, SSE_BUILD, TARGET, archive
 
 REV = "3adf0837732eab0f801b387692b2db2166687208"
 FOLDER = "ML-KEM-keyGen-FIPS203"
@@ -153,33 +153,38 @@ def compare(got, case, label):
             raise ValueError(f"case {case.tc} {label} byte {i} ({region}) differs")
 
 
-def verify(cases):
+def verify(cases, both):
     # Neither implementation receives the expected public key. Only the
     # RustCrypto CLI receives the 64-byte published test seed.
     raw = "".join(f"{c.tc} {c.k} {(c.d+c.z).hex()}\n" for c in cases)
-    rust = run(RUST, raw)
+    clients = [("RustCrypto built with Rust 1.94.0", RUST)]
+    if both:
+        archive(sse=True)
+        clients.append(("RustCrypto built with Rust 1.95.0", SSE_BUILD / TARGET / "release" / "public"))
+    for label, path in clients:
+        for c, a in zip(cases, run(path, raw), strict=True):
+            compare(unpack(a, c.tc, True), c, label)
+        print(f"{label} matched all {len(cases)} public keys.")
     lean = run(LEAN, "".join(record(c, *sample(c)) for c in cases))
-    for c, a, b in zip(cases, rust, lean, strict=True):
-        compare(unpack(a, c.tc, True), c, "RustCrypto")
+    for c, b in zip(cases, lean, strict=True):
         compare(unpack(b, c.tc, False), c, "Lean")
     rows = sum(c.k for c in cases)
     count = sum(len(c.ek) for c in cases)
     print(f"ACVP vsId 42 · {len(cases)} encapsulation keys, {rows} rows, {count:,} public bytes")
-    print("RustCrypto and the composed Lean client agree with ACVP and the coefficient specification.")
+    print("Both Lean clients agree with ACVP and the coefficient specification.")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", action="store_true", help="verify the entire pinned vector set")
+    parser.add_argument("--both", action="store_true", help="run public clients from Rust 1.94.0 and 1.95.0")
     args = parser.parse_args()
     cases = list(full_set()) if args.all else short_set()
     if args.all:
         require(preview(cases) == PREVIEW.read_text(), "preview differs from ACVP")
     subprocess.run(["lake", "build", "keys"], cwd=ROOT, check=True)
-    subprocess.run(["cargo", "build", "--release", "--locked", "--manifest-path", MANIFEST,
-                    "--target", TARGET, "--target-dir", BUILD / "object", "--bin", "public"],
-                   check=True, cwd=ROOT)
-    verify(cases)
+    archive()
+    verify(cases, args.both)
 
 
 if __name__ == "__main__":

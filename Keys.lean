@@ -1,4 +1,4 @@
-import MlKem.Object.Client
+import MlKem.Object.Migration
 
 /-!
 Read sampled public test cases, with no expected answers in the input.
@@ -45,6 +45,8 @@ private def check {k : Nat} (x : Inputs k) : IO (List Nat) := do
     | throw (IO.userError "composed client did not return")
   let bytes := output.map BitVec.toNat
   unless bytes == result do throw (IO.userError "composed client differs")
+  unless Object.SsePack.publicBytes c x == some output do
+    throw (IO.userError "vectorized and scalar public key models differ")
   return bytes
 
 def main : IO Unit := do

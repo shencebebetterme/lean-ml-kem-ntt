@@ -1,7 +1,7 @@
 # ML-KEM NTT · From x86-64 bytes to polynomials in Lean
 
 [![Verification](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Call contract](docs/calls.md) · [Public bytes](docs/public-key.md) · [Proof guide](docs/proof.md) · [Trace explorer](docs/trace/)
+[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Compiler upgrade](docs/migration.md) · [Public bytes](docs/public-key.md) · [Trace explorer](docs/trace/)
 
 **Can an inverse NTT pass every basis test and still be wrong?**
 
@@ -62,15 +62,26 @@ The proof covers arbitrary inputs of the prescribed types.
 
 ```sh
 python3 scripts/keys.py        # one case per parameter set
-python3 scripts/keys.py --all  # all 75, including the three checked-in examples
+python3 scripts/keys.py --all  # all 75 on the default build
 ```
 
-### Which instructions did the proof use?
+## What survived a compiler upgrade?
 
-| Artifact | Static coverage | How to check |
-|---|---|---|
-| [Registry archive](docs/object.md) | **9,223 bytes** · 1,576 instructions | [Two readers](audit/src/main.rs) check six arithmetic intervals and 84 data references. The Rust reader also checks the surrounding transform code and all six call targets. |
-| [Linked test executable](docs/public-key.md#inside-the-linked-client) | **7,255 bytes** · 1,257 instructions | [Recheck](tests/linked.py) five intervals and three call targets after linking. Inspect the packing loops and suffix copies in the ACVP client. |
+With the same lockfile, Rust 1.95.0 changed all nine packing loops.
+One SSE2 iteration now writes **12 bytes**. The old scalar loop writes
+**6**. [Lean proves](MlKem/Object/SsePack.lean) that one new iteration
+matches two old ones, including the exit decision. [Both encoders](MlKem/Object/Migration.lean)
+agree on **every input byte image**, even with noncanonical coefficients.
+
+| Checked instructions | Rust 1.94.0 | Rust 1.95.0 |
+|---|---:|---:|
+| [Registry archive](docs/object.md) · six arithmetic intervals and [transform calls](docs/calls.md) | 1,576 | 1,576 |
+| [Linked client](docs/public-key.md#inside-the-linked-client) · five arithmetic intervals, forward calls, packing and suffix | 1,257 | 1,345 |
+| [Packing subset](docs/migration.md) · nine loops and selected setup | 197 | 285 |
+
+The [two archive readers](audit/src/main.rs) reused the same arithmetic
+rows. [Cross-checking each executable against the other layout](tests/migration.py)
+fails on both builds. Each matched all 75 public keys with its own layout.
 
 These counts overlap. The proofs assume ELF correspondence, restricted
 instruction semantics and [local memory contracts](docs/calls.md).
@@ -96,12 +107,14 @@ scheduling to interleave layers.
 ## Reproduce
 
 The full check uses Linux x86-64, elan, Python 3.10+, [rustup](https://rustup.rs/)
-and GNU binutils. Lean 4.35.0 and Rust 1.94.0 are pinned.
+and GNU binutils. Lean 4.35.0 and Rust 1.94.0 are pinned. The full run
+also needs the [second compiler](docs/migration.md#replay-the-migration).
 
 ```sh
 scripts/check.sh --lean        # proofs, controls, leanchecker and Nanoda
-python3 tests/linked.py        # inspect the release executable and nine local edits
-scripts/check.sh --all         # add rebuilds, source edits, ACVP and differential tests
+python3 tests/linked.py        # inspect the default client and nine local edits
+rustup toolchain install 1.95.0 --profile minimal --no-self-update
+scripts/check.sh --all         # both builds, source edits, ACVP and differential tests
 node --test tests/trace.mjs    # check the offline explorer with Node 20+
 ```
 
@@ -113,7 +126,8 @@ The portable probe always runs. Live AVX2 traces require CPU support.
 <details>
 <summary>Review the proof and its failure cases</summary>
 
-1. [Check the evaluation formula](MlKem/Evaluation.lean) and
+1. Use the [proof guide](docs/proof.md) to check the
+   [evaluation formula](MlKem/Evaluation.lean) and
    [the sign at degree 256](MlKem/Shift.lean).
 2. [Follow the synthetic edit](docs/object.md) into `VPMULHW`. Inspect the
    [access invariant](MlKem/Object/Access.lean) and
@@ -125,7 +139,7 @@ The portable probe always runs. Live AVX2 traces require CPU support.
 4. Try the [source](tests/source.py), [archive](tests/elf.py),
    [transform](tests/Object.lean), [call](tests/Frame.lean), [product](tests/ProductObject.lean),
    [iterator](tests/Window.lean), [addition](tests/Addition.lean),
-   [packing](tests/Encoder.lean), [key](tests/key_controls.py) and
+   [scalar](tests/Encoder.lean), [SSE2](tests/Migration.lean), [key](tests/key_controls.py) and
    [trace](tests/negative.py) controls.
 5. [CI](scripts/check.sh) runs the axiom audit and `leanchecker`.
    [Nanoda](https://github.com/ammkrn/nanoda_lib) replays the

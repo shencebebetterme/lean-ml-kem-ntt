@@ -201,7 +201,9 @@ Cargo uses release mode, one code generation unit, Rust 1.94.0
 (`4a4ef493e3a1488c6e321570238084b38948f6db`) and the explicit
 `x86_64-unknown-linux-gnu` target. [A small library](../object/src/lib.rs)
 pulls in the release crate. The [ACVP client](../object/src/bin/public.rs)
-uses the public API from this same manifest.
+uses the public API from this same manifest. The [Rust 1.95.0 build](migration.md)
+matches the same archive instructions, data and call targets. Its linked
+packing loops have a separate decoder and equivalence proof.
 
 [The collector](../scripts/object_code.py) selects the single object in
 the `ml_kem` archive with GNU `ar`. It reads ELF64 symbol and relocation

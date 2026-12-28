@@ -15,8 +15,8 @@ MANIFEST = ROOT / "audit" / "Cargo.toml"
 CHECKER = MANIFEST.parent / "target" / "debug" / "ntt-object-audit"
 
 
-def verify(path, rows, failure=None, *, linked=False):
-    argv = [CHECKER, "--linked", path] if linked else [CHECKER, path]
+def verify(path, rows, failure=None, *, linked=False, sse=False):
+    argv = [CHECKER, "--linked-sse" if sse else "--linked", path] if linked else [CHECKER, path]
     result = subprocess.run(argv, text=True, capture_output=True, input=rows, timeout=30)
     if failure is None:
         if result.returncode:
@@ -47,12 +47,16 @@ def prepare(linked=False):
     subprocess.run(["cargo", "build", "--locked", "--manifest-path", MANIFEST,
                     "--target-dir", CHECKER.parents[1]], cwd=ROOT, check=True)
     subprocess.run(["lake", "build", "MlKem.Object.Generated", "MlKem.Object.ProductData",
-                    "MlKem.Object.AdditionData", "MlKem.Object.EncoderCode", "MlKem.Object.FrameCode"],
+                    "MlKem.Object.AdditionData", "MlKem.Object.EncoderCode", "MlKem.Object.FrameCode",
+                    "MlKem.Object.SseCode"],
                    check=True, cwd=ROOT)
-    rows = subprocess.check_output(
-        ["lake", "env", "lean", "-DwarningAsError=true", "--run", "tests/Rows.lean"]
-        + (["--linked"] if linked else []), cwd=ROOT, text=True)
-    return rlib, rows
+    return rlib, export("--linked") if linked else export()
+
+
+def export(*args):
+    return subprocess.check_output(
+        ["lake", "env", "lean", "-DwarningAsError=true", "--run", "tests/Rows.lean", *args],
+        cwd=ROOT, text=True)
 
 
 def main():

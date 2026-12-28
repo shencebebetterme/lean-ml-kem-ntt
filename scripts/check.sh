@@ -36,6 +36,9 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
     MlKem.Object.Frame.correct MlKem.Object.Frame.invoke_eq MlKem.Object.Frame.product_correct \
     MlKem.Object.Client.forwards_eq MlKem.Object.Client.rows_eq \
     MlKem.Object.Client.publicBytes_correct MlKem.Object.Client.fixture_valid \
+    MlKem.Object.SsePack.decoded MlKem.Object.SsePack.lane_eq MlKem.Object.SsePack.emit_eq \
+    MlKem.Object.SsePack.chunk_eq MlKem.Object.SsePack.loop_eq MlKem.Object.SsePack.execute_eq \
+    MlKem.Object.SsePack.serialize_eq MlKem.Object.SsePack.agrees MlKem.Object.SsePack.publicBytes_correct \
     MlKem.Object.Prepare.scanned MlKem.Object.Prepare.correct \
     MlKem.Object.Mac.scanned MlKem.Object.Mac.scaled MlKem.Object.Mac.reduction \
     MlKem.Object.Mac.step_inv MlKem.Object.Mac.fold_inv MlKem.Object.Mac.correct \
@@ -68,6 +71,7 @@ lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
 lake env lean -DwarningAsError=true --run tests/Addition.lean
 lake env lean -DwarningAsError=true --run tests/Encoder.lean
+lake env lean -DwarningAsError=true --run tests/Migration.lean
 lake env lean -DwarningAsError=true --run tests/Frame.lean
 lake env lean -DwarningAsError=true --run tests/Window.lean
 if [[ ${1:-} == --lean ]]; then exit 0; fi
@@ -78,10 +82,15 @@ cargo fmt --manifest-path audit/Cargo.toml --check
 cargo clippy --locked --manifest-path audit/Cargo.toml -- -D warnings
 python3 tests/elf.py
 python3 tests/linked.py
-client=$(sha256sum .build/object/x86_64-unknown-linux-gnu/release/public)
+clients=(.build/object/x86_64-unknown-linux-gnu/release/public)
+if [[ ${1:-} == --all ]]; then
+    python3 tests/migration.py
+    clients+=(.build/object-1.95/x86_64-unknown-linux-gnu/release/public)
+fi
+client=$(sha256sum "${clients[@]}")
 python3 scripts/extract.py --check
 if [[ ${1:-} == --all ]]; then
-    python3 scripts/keys.py --all
+    python3 scripts/keys.py --both --all
     lake build witness
     python3 scripts/figure.py --check
     python3 tests/source.py --proof-tests

@@ -76,6 +76,11 @@ and from the completed rows into the struct. The ACVP run uses
 
 ## Inside the linked client
 
+This section describes the default Rust 1.94.0 build. The
+[compiler migration](migration.md) follows the same client to the
+vectorized Rust 1.95.0 loops and proves that the two encoders agree on
+every input image.
+
 The client calls RustCrypto's public API. Its release executable contains
 three specializations of `EncryptionKey::to_bytes`. The compiler emits one
 loop per row, followed later by two loads and stores of the suffix.
@@ -130,8 +135,8 @@ constant words must match exactly.
 
 The reader checks 15 conditional branch destinations, three indirect call
 targets, 47 PC-relative data references and 1,337 referenced 16-bit
-words. CI checks the executable's
-digest again after running the public comparisons. These counts are static.
+words. CI checks the executable's digest again after running the public
+comparisons. These counts are static.
 A match does not establish that runtime dispatch chose a particular backend.
 
 ```sh
@@ -164,21 +169,24 @@ regenerates the [three small fixtures](../tests/keys.json) in memory.
 1. A [Rust client](../object/src/bin/public.rs) sends each published
    `d || z` seed to the locked registry API. It emits only the serialized
    encapsulation key. No probes, local patches or expected answers are provided.
+   The full check runs it under both pinned toolchains.
 2. Python independently derives $\rho,\sigma$ with SHA3-512, samples the
    matrix with SHAKE128 in column-then-row byte order and samples $s,e$
    with SHAKE256 and the two centered binomial parameters.
 3. [Lean](../Keys.lean) checks all lengths and ranges. It executes each
    row both as a list and at byte addresses starting at index 3.
-   It emits bytes from the composed client after comparing to its slower
-   coefficient specification and the separate packing and arithmetic models.
-4. The harness compares each of the two outputs to the published `ek`.
+   It emits the composed client's bytes after comparing the scalar and
+   vector packing models, the arithmetic path and the slower coefficient
+   specification.
+4. The harness compares each Rust build and the Lean output to the published `ek`.
    Missing, repeated or reordered records fail. A mismatch reports the case
    and byte, including the row and coefficient pair when applicable.
 
 ```sh
 python3 scripts/keys.py          # IDs 1, 26, 51 from the repository
 python3 scripts/keys.py --all    # exact snapshot, cached under .build/acvp
-python3 tests/key_controls.py    # run after either command
+python3 scripts/keys.py --both --all  # both compilers, same 75 cases
+python3 tests/key_controls.py    # run after any command above
 ```
 
 [The controls](../tests/key_controls.py) change only test inputs. On
@@ -196,6 +204,5 @@ with the output index zero at entry. The u128 model is handwritten and
 serves as a proved intermediate specification. The compiled client glue,
 copies outside the [transform contract](calls.md), loader behavior and
 backend selection remain outside the proof. The tests cover hashing
-and sampling through the public
-result and ignore `dk`. The work makes no certification, full KeyGen,
+and sampling through the public result and ignore `dk`. The work makes no certification, full KeyGen,
 timing or protocol security claim. Use only published test vectors here.

@@ -3,6 +3,7 @@ import MlKem.Object.ProductData
 import MlKem.Object.AdditionData
 import MlKem.Object.EncoderCode
 import MlKem.Object.FrameCode
+import MlKem.Object.SseCode
 
 /-!
 Send the values of the Lean declarations to the independent Rust reader.
@@ -26,8 +27,9 @@ private def wrapper (name : String) (rows : Frame.Code) : IO Unit := do
     IO.println s!"{name}\t{row r.code}\t{tag}"
 
 def main (args : List String) : IO Unit := do
-  let linked := args == ["--linked"]
-  unless args.isEmpty || linked do throw (IO.userError "expected --linked")
+  let sse := args == ["--linked-sse"]
+  let linked := args == ["--linked"] || sse
+  unless args.isEmpty || linked do throw (IO.userError "expected --linked or --linked-sse")
   for (name, program) in [("forward", flatten Image.forward), ("inverse", flatten Image.inverse),
       ("canonical", Image.canonical), ("prepare", Image.prepare), ("accumulate", Image.accumulate),
       ("addition", Image.addition)] do
@@ -36,7 +38,10 @@ def main (args : List String) : IO Unit := do
         IO.println s!"{name}\t{row r.code}\t{row r.data}"
   if linked then
     for k in [2,3,4] do
-      for i in [0:k] do emit "encode" (Encoder.interval k i)
+      for i in [0:k] do
+        if sse then
+          for r in SsePack.interval k i do IO.println s!"sse\t{row r.code}\t{row r.data}"
+        else emit "encode" (Encoder.interval k i)
       emit "rho" (Encoder.suffix k)
   wrapper "forward.entry" (Frame.entry false)
   wrapper "forward.exit" (Frame.finish false)

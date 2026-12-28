@@ -54,3 +54,6 @@ import MlKem
 #print axioms MlKem.Object.Frame.correct
 #print axioms MlKem.Object.Frame.product_correct
 #print axioms MlKem.Object.Client.publicBytes_correct
+#print axioms MlKem.Object.SsePack.loop_eq
+#print axioms MlKem.Object.SsePack.serialize_eq
+#print axioms MlKem.Object.SsePack.publicBytes_correct

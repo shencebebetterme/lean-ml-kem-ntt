@@ -30,3 +30,4 @@ import MlKem.PublicKey
 import MlKem.Object.Key
 import MlKem.Object.Frame
 import MlKem.Object.Client
+import MlKem.Object.Migration

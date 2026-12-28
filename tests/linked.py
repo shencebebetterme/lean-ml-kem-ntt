@@ -11,8 +11,8 @@ from elf import collector, patch, prepare, verify
 CLIENT = collector.BUILD / "object" / collector.TARGET / "release" / "public"
 
 
-def symbol(prefix, size=None):
-    symbols = subprocess.check_output(["nm", "-S", CLIENT], text=True)
+def symbol(prefix, size=None, client=CLIENT):
+    symbols = subprocess.check_output(["nm", "-S", client], text=True)
     entries = [line.split() for line in symbols.splitlines() if len(line.split()) == 4]
     address, = [int(a, 16) for a, s, _, name in entries
                 if name.startswith("_ZN" + prefix + "17h") and (size is None or int(s, 16) == size)]

@@ -18,6 +18,8 @@ MANIFEST = ROOT / "object" / "Cargo.toml"
 OUTPUT = ROOT / "MlKem" / "Object" / "Generated.lean"
 TARGET = "x86_64-unknown-linux-gnu"
 RUSTC = "4a4ef493e3a1488c6e321570238084b38948f6db"
+SSE_RUSTC = "59807616e1fa2540724bfbac14d7976d7e4a3860"
+SSE_BUILD = BUILD / "object-1.95"
 # Legacy Rust symbols include a hash which can vary with the build path.
 MONT = "6ml_kem7algebra10montgomery"
 NAMES = {
@@ -49,17 +51,20 @@ def command(*args, **kwargs):
     return subprocess.check_output(args, cwd=ROOT, env={**os.environ, "LC_ALL": "C"}, **kwargs)
 
 
-def archive():
+def archive(*, sse=False):
     """A separate lockfile with registry dependencies. No probe or path patch."""
-    rustc = command("rustc", "-vV").decode()
-    require(f"commit-hash: {RUSTC}\n" in rustc, "wrong Rust toolchain for object replay")
+    toolchain = ("+1.95.0",) if sse else ()
+    commit = SSE_RUSTC if sse else RUSTC
+    target_dir = SSE_BUILD if sse else BUILD / "object"
+    rustc = command("rustc", *toolchain, "-vV").decode()
+    require(f"commit-hash: {commit}\n" in rustc, "wrong Rust toolchain for object replay")
     lock = MANIFEST.with_name("Cargo.lock").read_text().split("[[package]]")
     for name, version, sha in (KEM, LATTICE):
         records = [p for p in lock if f'name = "{name}"\n' in p]
         require(len(records) == 1 and f'version = "{version}"\n' in records[0] and
                 f'checksum = "{sha}"\n' in records[0], f"wrong registry pin for {name}")
-    messages = command("cargo", "build", "--release", "--locked", "--manifest-path", MANIFEST,
-                       "--target", TARGET, "--target-dir", BUILD / "object",
+    messages = command("cargo", *toolchain, "build", "--release", "--locked", "--manifest-path", MANIFEST,
+                       "--target", TARGET, "--target-dir", target_dir,
                        "--message-format", "json-render-diagnostics")
     paths = [Path(p) for m in map(json.loads, messages.splitlines())
              if m["reason"] == "compiler-artifact" and m["target"]["name"] == "ml_kem"
@@ -202,8 +207,8 @@ def parts(rows):
     return (rows[:start], rows[start:body], rows[body:end-2], rows[end-2:end+1], rows[end+1:])
 
 
-def collect():
-    data = member(archive())
+def collect(rlib=None):
+    data = member(archive() if rlib is None else rlib)
     obj = ObjectFile(data)
     with tempfile.TemporaryDirectory(dir=BUILD) as directory:
         path = Path(directory) / "kernels.o"
@@ -239,23 +244,22 @@ namespace MlKem.Object.Image
     return out + "\nend MlKem.Object.Image\n"
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
-    args = parser.parse_args()
-    rows = collect()
+def sync(rows, *, check):
     for path, names in ((OUTPUT, ("forward", "inverse")),
                         (PRODUCT, ("canonical", "prepare", "accumulate")),
                         (ADDITION, ("addition",))):
         text = generate({name: rows[name] for name in names})
-        if args.check:
+        if check:
             if path.read_text() != text:
                 raise SystemExit(f"object bytes or data changed, review {path.relative_to(ROOT)}")
         elif not path.exists() or path.read_text() != text:
             path.write_text(text)
-    if args.check:
+    if check:
         print("All six instruction streams and their data match the locked registry build.")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    sync(collect(), check=args.check)
