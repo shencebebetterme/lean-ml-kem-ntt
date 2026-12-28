@@ -15,6 +15,12 @@ lake env lean -DwarningAsError=true tests/Audit.lean
 LEAN_NUM_THREADS=1 lake env leanchecker MlKem
 python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json \
     MlKem.Object.Witness.first_change MlKem.Object.Witness.unit_differences MlKem.Object.Witness.selected_word \
+    MlKem.Object.Canonical.scanned MlKem.Object.Canonical.correct \
+    MlKem.Object.Prepare.scanned MlKem.Object.Prepare.correct \
+    MlKem.Object.Mac.scanned MlKem.Object.Mac.scaled MlKem.Object.Mac.reduction \
+    MlKem.Object.Mac.step_inv MlKem.Object.Mac.fold_inv MlKem.Object.Mac.correct \
+    MlKem.Object.transform_eq MlKem.Object.accumulate_eq MlKem.Object.multiply_eq \
+    MlKem.Object.arithmetic_counts \
     MlKem.Object.Access.safe_at MlKem.Object.Access.read_origin \
     MlKem.Object.decoded MlKem.Object.write_counts MlKem.Object.checked \
     MlKem.Object.shift_scale MlKem.Object.add_negative MlKem.Object.core_correct \
@@ -35,6 +41,7 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
     MlKem.Source.Simd.inverseMidpoint_rep MlKem.Source.Simd.product_correct
 
 lake env lean -DwarningAsError=true --run tests/Object.lean
+lake env lean -DwarningAsError=true --run tests/ProductObject.lean
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path object/Cargo.toml --check
 python3 scripts/object_code.py --check

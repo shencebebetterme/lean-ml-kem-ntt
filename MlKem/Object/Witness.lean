@@ -1,3 +1,4 @@
+import MlKem.Object.Canonical
 import MlKem.Object.Execute
 import MlKem.Object.Generated
 import MlKem.Object.Rules
@@ -30,7 +31,7 @@ theorem first_change :
   · decide +kernel
 
 def execute (p : List Instr) (inv : Bool) (input : Lanes) : Lanes :=
-  (runWords inv p input (fun _ _ => 0)).map canonicalize
+  Canonical.execute (runWords inv p input (fun _ _ => 0)) (fun _ _ => 0)
 
 def mismatches (p : List Instr) (inv : Bool) : List Nat :=
   let s := Replay.execute 16 (rules inv).algebra (names inv) p

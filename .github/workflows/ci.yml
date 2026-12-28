@@ -18,7 +18,7 @@ jobs:
           tar xzf elan.tar.gz
           ./elan-init -y --default-toolchain none --no-modify-path
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Verify both AVX2 object cores, proofs and Rust traces
+      - name: Verify five arithmetic regions, proofs and Rust traces
         run: scripts/check.sh --all
       - name: Check viewer layout and all displayed butterfly identities
         run: node --test tests/trace.mjs

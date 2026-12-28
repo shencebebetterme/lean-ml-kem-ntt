@@ -110,7 +110,8 @@ private def mac (label : String) (k : Nat) (args : List String) : IO Unit := do
   expect (label ++ " schoolbook dot") (unsigned (load (dotSpec pairs))) dot
   expect (label ++ " portable dot") (unsigned (Source.dot operands)) dot
   expect (label ++ " AVX2 dot") (unsigned (Source.Simd.dot operands)) dot
-  let decoded := Source.dotWith MlKem.Object.forward MlKem.Object.inverse operands
+  expect (label ++ " decoded MAC") (unsigned (MlKem.Object.accumulate operands)) answer
+  let decoded := MlKem.Object.dot operands
   expect (label ++ " decoded dot") (unsigned decoded) dot
 
 private def convolution (label : String) (args : List String) : IO Unit := do
@@ -122,7 +123,7 @@ private def convolution (label : String) (args : List String) : IO Unit := do
   let source := MlKem.Source.inverse (MlKem.Source.multiply
     (MlKem.Source.forward (load a)) (MlKem.Source.forward (load b)))
   expect (label ++ " Rust quotations") (unsigned source) answer
-  let decoded := MlKem.Object.inverse (Source.multiply
+  let decoded := MlKem.Object.inverse (MlKem.Object.multiply
     (MlKem.Object.forward (load a)) (MlKem.Object.forward (load b)))
   expect (label ++ " decoded product") (unsigned decoded) answer
   expect (label ++ " schoolbook") (unsigned (load (schoolbook a b))) answer

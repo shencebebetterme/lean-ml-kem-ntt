@@ -1,3 +1,4 @@
+import CryptoAutomation.Access
 import MlKem.Object.Certificate
 
 /-!
@@ -11,42 +12,18 @@ open CryptoAutomation.Symbolic
 def initialSlot (inv : Bool) (slot : Nat) : Bool :=
   base inv ≤ slot && slot < base inv + 16
 
-def available (inv : Bool) (earlier : List Instr) (slot : Nat) : Bool :=
-  initialSlot inv slot || earlier.any fun w => w.dst == slot
+def layout (inv : Bool) : Layout Nat :=
+  ⟨16 + frame inv / 32, 16, initialSlot inv, (· < 65536)⟩
 
-def readable (inv : Bool) (earlier : List Instr) : Lane → Bool
-  | .imm v => v < 65536
-  | .atLane slot j => j < 16 && slot < 16 + frame inv / 32 && available inv earlier slot
-
-def safe (inv : Bool) (earlier : List Instr) (w : Instr) : Bool :=
-  w.dst < 16 + frame inv / 32 && (List.range 16).all fun j =>
-    match w.lane j with
-    | .copy x => readable inv earlier x
-    | .binary _ x y => readable inv earlier x && readable inv earlier y
-
--- Accumulate in reverse order so the last producer is cheap to find.
-def scan (inv : Bool) (earlier : List Instr) : List Instr → Bool
-  | [] => true
-  | w :: ws => safe inv earlier w && scan inv (w :: earlier) ws
-
-theorem scan_at (inv : Bool) (pfx seen : List Instr) (w : Instr) (rest : List Instr)
-    (h : scan inv seen (pfx ++ w :: rest) = true) :
-    safe inv (pfx.reverse ++ seen) w = true := by
-  induction pfx generalizing seen with
-  | nil =>
-    rw [List.nil_append, scan, Bool.and_eq_true] at h
-    exact h.1
-  | cons x xs ih =>
-    rw [List.cons_append, scan, Bool.and_eq_true] at h
-    simpa only [List.reverse_cons, List.append_assoc, List.singleton_append] using
-      ih (x :: seen) h.2
+abbrev readable (inv : Bool) (earlier : List Instr) := (layout inv).readable earlier
+abbrev scan (inv : Bool) (seen : List Instr) := (layout inv).scan seen
 
 theorem read_origin {inv : Bool} {pfx : List Instr} {slot j : Nat}
     (h : readable inv pfx.reverse (.atLane slot j) = true) :
     j < 16 ∧ slot < 16 + frame inv / 32 ∧
     ((base inv ≤ slot ∧ slot < base inv + 16) ∨ ∃ w ∈ pfx, w.dst = slot) := by
-  simpa only [readable, available, initialSlot, Bool.and_eq_true, Bool.or_eq_true,
-    decide_eq_true_eq, List.any_eq_true, List.mem_reverse, beq_iff_eq, and_assoc] using h
+  simpa only [layout, initialSlot, Bool.and_eq_true, decide_eq_true_eq] using
+    (layout inv).origin h
 
 set_option maxHeartbeats 25000000
 set_option maxRecDepth 16384
@@ -65,11 +42,11 @@ theorem safe_at (inv : Bool) (pfx : List Instr) (w : Instr) (rest : List Instr)
       | .binary _ x y => readable inv pfx.reverse x = true ∧ readable inv pfx.reverse y = true := by
   have result := scanned inv
   rw [h] at result
-  have ok := scan_at inv pfx [] w rest result
-  rw [List.append_nil, safe, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at ok
-  refine ⟨ok.1, ?_⟩
-  intro j hj
-  have row := ok.2 j (List.mem_range.mpr hj)
-  cases he : w.lane j <;> simpa only [he, Bool.and_eq_true] using row
+  have ok := (layout inv).scan_at pfx [] w rest result
+  rw [List.append_nil] at ok
+  have info := (layout inv).unpack ok
+  refine ⟨info.1, fun j hj => ?_⟩
+  have row := info.2 j hj
+  cases he : w.lane j <;> simpa only [he] using row
 
 end MlKem.Object.Access

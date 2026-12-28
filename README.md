@@ -1,4 +1,4 @@
-# ML-KEM NTT · From AVX2 bytes to polynomials in Lean
+# ML-KEM NTT · From x86-64 bytes to polynomials in Lean
 
 [![Verification](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml)
 [中文导读](docs/zh.md) · [Main theorem](MlKem/Object/Refinement.lean) · [Object code](docs/object.md) · [Trace explorer](docs/trace/) · [Proof guide](docs/proof.md)
@@ -29,30 +29,31 @@ around degree 256. It uses no transform or twiddle table.
 
 ```lean
 theorem product_correct (a b : Poly) :
-    inverse (Source.multiply (forward (load a)) (forward (load b))) =
+    inverse (multiply (forward (load a)) (forward (load b))) =
       load (schoolbook a b)
 ```
 
-In [`MlKem.Object`](MlKem/Object/Refinement.lean), `forward` and `inverse`
-execute the decoded vector cores and apply a word-level sign correction.
-`Source.multiply` models the prepared RustCrypto product. The adjacent
-`dot_correct` theorem covers up to four polynomial pairs and one final
-inverse. The length bound comes from the 32-bit accumulator.
+Follow the [executable left-hand side](MlKem/Object/Refinement.lean) into
+**five compiled arithmetic regions** of a locked RustCrypto build. Lean
+decodes the instruction bytes and constants for both transforms, sign
+correction, right-operand preparation and multiply-accumulation.
+The [dot product theorem](MlKem/Object/Refinement.lean) also covers up to
+four polynomial pairs with a single inverse. The limit comes from a
+[32-bit accumulator bound](MlKem/Machine/Accumulator.lean).
 
 | Evidence | What a reviewer can check |
 |---|---|
-| [5,101 bytes of object code](docs/object.md) | Both AVX2 transform cores, including seven layers each, use instructions and constants from a locked, uninstrumented `ml-kem 0.3.8` build. |
-| [1,386 vector writes](MlKem/Object/Access.lean) | Every modeled lane read is in bounds and comes from an input slot or an earlier write, even if the result is later overwritten. |
-| [512 symbolic output checks](MlKem/Object/Certificate.lean) | All 256 positions in both directions, for arbitrary input words and arbitrary scratch values. The same expressions are checked by Lean and replayed with Nanoda. |
-| [Two Rust paths](MlKem/Source/Refinement.lean) | Separate portable and packed proofs connect source-derived definitions to direct evaluation, inverse transform and polynomial multiplication. |
-| [759 differential records](Compare.lean) | The executable checker compares Rust, source quotations, the decoded cores and independent references. It checks 1,053,696 intermediate words per available backend. |
+| [8,044 bytes in 1,363 static instructions](docs/object.md) | Five symbol-relative intervals from an uninstrumented `ml-kem 0.3.8` build, with resolved read-only data. CI regenerates them from the original crates. |
+| [512 transform outputs](MlKem/Object/Certificate.lean) | All seven layers in each direction, for arbitrary 16-bit input words and arbitrary scratch values. [The access check](MlKem/Object/Access.lean) also visits reads in dead writes. |
+| [384 prepared words](MlKem/Object/Prepare.lean) | Byte shuffles separate even and odd coefficients. The output theorem checks every position in all three streams. |
+| [One update for any number of terms](MlKem/Object/Mac.lean) | A loop invariant connects the decoded dword operations to the source model bit for bit. [The reduction proof](MlKem/Object/MacWords.lean) explains a compiler-generated multiply by 4,076,929,024. |
+| [759 differential records](Compare.lean) | Two Rust backends, [source quotations](MlKem/Source/Refinement.lean), the decoded pipeline and independent references. Each available backend contributes 1,053,696 intermediate words. |
 
-**Proof boundary.** The byte intervals start after the input copy and stop
-before the output copy. The ELF collector and restricted instruction
-semantics are trusted. Calls, ABI, linking, dispatch, timing and the rest
-of the KEM are outside the claim. Sign correction and multiplication
-enter through the source model. [Exact offsets, assumptions and controls](docs/object.md)
-are part of the result.
+**Proof boundary.** The theorems cover functional correctness of the
+decoded arithmetic under [explicit entry conditions](docs/object.md).
+They assume the ELF collector, the restricted instruction semantics,
+separate buffers and a normalized iterator. Calls, copies, linking,
+dispatch, timing and the rest of the KEM are outside the claim.
 
 ## Watch two correct implementations disagree
 
@@ -103,11 +104,12 @@ The Lean instruction interpreter runs on every host.
    enumerates positions while coefficients remain variables.
 3. [Check the independent evaluation formula](MlKem/Evaluation.lean)
    and [the sign at degree 256](MlKem/Shift.lean).
-4. [Inspect the Rust correspondence](docs/source.md), [twelve object edits](tests/Object.lean),
+4. [Inspect the Rust correspondence](docs/source.md), [twelve transform edits](tests/Object.lean),
+   [sixteen product edits](tests/ProductObject.lean),
    [ten source edits](tests/source.py) and [trace controls](tests/negative.py).
 5. [Review CI](scripts/check.sh). The audit checks theorem dependencies,
    `leanchecker` replays the modules, and [Nanoda](https://github.com/ammkrn/nanoda_lib)
-   checks the selected export under a [three-axiom allowlist](tests/nanoda.json).
+   checks the [export](vendor/lean-crypto-automation/scripts/replay.py) under a [three-axiom allowlist](tests/nanoda.json).
 
 [Lean Crypto Automation](https://github.com/shencebebetterme/lean-crypto-automation)
 supplies the symbolic evaluator, checked cache, word bounds and finite-table

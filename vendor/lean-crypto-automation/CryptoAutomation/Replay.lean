@@ -65,3 +65,42 @@ theorem read_execute (width : Nat) (a : Algebra Lit Op α) (s : File α)
   rfl
 
 end CryptoAutomation.Symbolic.Replay
+
+/-!
+For short programs no naming scheme is required. Keep the whole expression
+and compare just the requested outputs to a formula over the initial file.
+-/
+namespace CryptoAutomation.Symbolic.Formula
+
+variable {Lit Op α : Type}
+
+abbrev Tree (Lit Op : Type) := Term (Nat × Nat) Lit Op
+
+def raw : Algebra Lit Op (Tree Lit Op) := ⟨.lit, .bin⟩
+def inputs : File (Tree Lit Op) := fun i j => .ref (i,j)
+
+def simulate (width : Nat) (p : List (Write Lit Op)) :=
+  Replay.execute width raw inputs p
+
+def value (a : Algebra Lit Op α) (s : File α) (t : Tree Lit Op) :=
+  t.eval a (fun (i,j) => s i j)
+
+theorem read (a : Algebra Lit Op α) (s : File α) (width : Nat)
+    (p : List (Write Lit Op)) (i j : Nat) :
+    value a s ((simulate width p).read i j) = run a s p i j := by
+  have hom : Hom raw a (value a s) := ⟨fun _ => rfl, fun _ _ _ => rfl⟩
+  rw [simulate, Replay.read_execute]
+  change mapFile (value a s) (run raw inputs p) i j = _
+  rw [hom.run_eq]
+  rfl
+
+variable [BEq Lit] [LawfulBEq Lit] [BEq Op] [LawfulBEq Op]
+
+theorem output {a : Algebra Lit Op α} {swap : Op → Bool} (comm : Commutes a swap)
+    (s : File α) {width : Nat} {p : List (Write Lit Op)} {i j : Nat} {t : Tree Lit Op}
+    (h : ((simulate width p).read i j).matchesWith swap t = true) :
+    run a s p i j = value a s t := by
+  rw [← read a s width]
+  exact Term.matchesWith_sound comm _ _ _ h
+
+end CryptoAutomation.Symbolic.Formula

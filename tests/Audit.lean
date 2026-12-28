@@ -27,3 +27,7 @@ import MlKem
 #print axioms MlKem.Object.product_correct
 #print axioms MlKem.Object.dot_correct
 #print axioms MlKem.Object.Access.safe_at
+#print axioms MlKem.Object.Canonical.correct
+#print axioms MlKem.Object.Prepare.correct
+#print axioms MlKem.Object.Mac.reduction
+#print axioms MlKem.Object.Mac.correct

@@ -6,7 +6,8 @@ generated from calls in the AVX2 wrappers. Handwritten models supply the
 meaning of those calls and the geometry of the array loops.
 
 The separate [object proof](object.md) starts from uninstrumented Rust
-object sections and joins the source model at the vector core outputs.
+object sections and joins the source model at the transform and accumulator
+outputs. It also covers the compiled sign correction and preparation.
 Its binary coverage and trust assumptions differ from the quotations below.
 
 ## Reproduce the quotations

@@ -1,21 +1,78 @@
-# From an unmodified Rust crate to two checked AVX2 cores
+# Five compiled regions, one polynomial product
 
 [Object.product_correct](../MlKem/Object/Refinement.lean) uses a different
 left-hand side from the [source proof](../MlKem/Source/Refinement.lean).
-Two lists of instruction bytes drive the transforms. The coefficient product
+Five instruction streams drive the arithmetic. The coefficient product
 on the right remains the same [signed schoolbook convolution](../MlKem/Product.lean).
 
 | Pinned build of `ml-kem 0.3.8` | Symbol-relative interval | Bytes | Static instructions | Executed vector writes |
 |---|---|---:|---:|---:|
 | `montgomery::avx2::ntt` | `[0x23, 0x92f)` | 2,316 | 422 | 652 |
 | `montgomery::avx2::ntt_inverse` | `[0x25, 0xb06)` | 2,785 | 504 | 734 |
+| `module_lattice::montgomery::canonicalize` | `[0xa, 0x7d8)` | 1,998 | 293 | 290 |
+| `PreparedNtt::new::new_avx2` | `[0x1b, 0xf1)` | 214 | 37 | 220 |
+| `accumulate::accumulate_avx2` | `[0x7, 0x2e2)` | 731 | 107 | 33 + 256k + 226 |
+| **Static total** | | **8,044** | **1,363** | |
 
-Both intervals begin after the input copy. Both stop before the output
+The two transform intervals begin after the input copy. Both stop before the output
 copy and the call that normalizes signs. The vector arithmetic includes
 all seven layers in each direction, the intermediate inverse reduction,
 the final forward reduction and the inverse scale. Loop counters and
 address setup contribute to the static counts. Each loop executes its
-34 vector instructions eight times.
+34 vector instructions eight times. The last column counts one execution
+of a region, with `k` term pairs in the accumulator. [The transform counts](../MlKem/Object/Certificate.lean)
+and [the remaining counts](../MlKem/Object/Refinement.lean) are checked by Lean.
+The static total counts each interval once, even when the product calls it
+more than once.
+
+## What runs between the transforms?
+
+The source model is the intermediate specification in an equality proof.
+The executable left side of `Object.product_correct` runs the following
+components on the decoded data.
+
+1. Apply the forward core and the [SSE2 sign correction](../MlKem/Object/Canonical.lean)
+   to each input. The XMM code extracts the sign with a 15-bit arithmetic
+   shift, masks it with 3329 and adds the result. In the final eight words
+   the compiler commutes both the mask and the sum. The proof permits
+   precisely those swaps. Stack slots include the red zone below RSP.
+   The three instructions at `0x2b3` materialize a pointer in a separate
+   eight-byte slot. Their bytes are fixed and they have no vector effect.
+2. [Prepare the right input](../MlKem/Object/Prepare.lean). Each of eight
+   iterations loads 32 words. The two halfword shuffles, byte shuffle,
+   blends and qword permutations split them into even and odd coefficients.
+   A byte mask is accepted only when it selects contiguous little-endian
+   word pairs within each 128-bit half. Its register must stay fixed
+   throughout the loop. The proof checks all 384 prepared words against
+   the Montgomery factors derived from the field roots.
+3. [Decode the accumulator](../MlKem/Object/MacDecode.lean) at dword
+   granularity. The fixed scalar bytes establish the two inner strides,
+   branch destinations and byte strides 512 and 768 for successive terms.
+   The projection of the caller's iterator onto the supplied list is an
+   assumption. Its current index starts at zero. A zeroed register and
+   two 128-dword arrays form [the loop invariant](../MlKem/Object/Mac.lean).
+   The left pair is split with a blend and a logical shift. The three
+   prepared streams use signed extension. [The update certificate](../MlKem/Object/MacCertificate.lean)
+   checks both outputs at each of 128 positions with the accumulator symbolic.
+4. The final reduction contains a multiply by **4,076,929,024**. That
+   constant is `62209 << 16`. The high half of the wrapping product gives
+   precisely the low 16 bits of multiplication by −3327. `VPMADDWD` then
+   multiplies the signed low word by −3329. The other word in the constant
+   is zero. [The proof](../MlKem/Object/MacWords.lean) shows that extracting
+   the result halves agrees with the two source reductions on every pair
+   of dwords, including negative values.
+5. Sign-correct the products, execute the inverse core and sign-correct
+   its output. [`Mac.correct`](../MlKem/Object/Mac.lean) holds for any list
+   in the word model. [The field argument](../MlKem/Machine/Accumulator.lean)
+   uses an upper bound of four pairs and canonical inputs. The result is
+   [`Object.dot_correct`](../MlKem/Object/Refinement.lean).
+
+The shared [read checker](../vendor/lean-crypto-automation/CryptoAutomation/Access.lean)
+validates the initialized slots and the width of every modeled lane read
+in each region. It also checks each of the accumulator's three segments,
+using the inputs described by their boundaries. Constant propagation of
+the shuffle mask and the zero idiom for VPXOR occur in the decoder.
+The read checker sees the resulting lane operations.
 
 ## A counterexample to relying on basis tests
 
@@ -51,6 +108,7 @@ linearity of the edited word program as well.
 python3 scripts/object_code.py --check
 lake build MlKem.Object.Refinement MlKem.Object.Access
 lake env lean -DwarningAsError=true --run tests/Object.lean
+lake env lean -DwarningAsError=true --run tests/ProductObject.lean
 lake exe witness
 ```
 
@@ -68,16 +126,16 @@ the bytes concatenate to the entire selected section interval without
 gaps. For `R_X86_64_PC32` it follows the relocation to a read-only section.
 The target is the symbol value plus the explicit addend plus four, as
 these instructions end in a four-byte displacement. The bytes retain their
-original zero placeholders. The row also carries the referenced word,
-sixteen words or 256-word table in little-endian order.
+original zero placeholders. Each row includes the referenced data, from a single word to a 256-word
+table, as little-endian halfwords.
 
-CI compares the complete [generated Lean file](../MlKem/Object/Generated.lean),
-including resolved data. The SHA-256 comments describe the text intervals
+CI compares the [transform bytes](../MlKem/Object/Generated.lean) and
+[product bytes](../MlKem/Object/ProductData.lean), including resolved data. The SHA-256 comments describe the text intervals
 only. Symbol hashes, paths and unrelated sections can vary. The proof is
 specific to the compiled intervals and associated data. A compiler upgrade
 requires review and a fresh check.
 
-## Inside the proof
+## Inside the two transform cores
 
 1. [Decode](../MlKem/Object/Decode.lean) reads VEX fields, ModR/M, SIB,
    displacements and immediates. The accepted subset uses 256-bit vectors
@@ -104,8 +162,8 @@ requires review and a fresh check.
    checks use `decide +kernel`. The inputs remain symbolic.
 6. [Refinement](../MlKem/Object/Refinement.lean) instantiates the result
    for arbitrary 16-bit input lanes and arbitrary initial scratch contents.
-   The composition theorems add the modeled sign correction, prepared
-   multiply-accumulate and the field interpretation.
+   The composition theorems connect the decoded arithmetic to the field
+   interpretation through the word-level equalities above.
 
 The instruction definitions use [Intel's architecture manuals, volume 2](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html)
 as a reference. This project supplies its own restricted semantics.
@@ -121,9 +179,12 @@ as a reference. This project supplies its own restricted semantics.
   safety, instruction feasibility on a given processor or the complete
   semantics of x86-64.
 * Entry, exit, calls, dispatch, linking and generated instructions outside
-  these intervals remain unchecked at the object level. The multiplication
-  and sign correction in the end-to-end result use the source-level word
-  model. The proof gives functional equality for this composition.
+  these intervals remain unchecked at the object level. Buffer transfers
+  between regions use Lean vectors. For preparation, the saved pointers
+  refer to the input and output and R15 starts at zero after the memset.
+  For accumulation, the iterator exposes disjoint streams in the supplied
+  order. Index arithmetic assumes valid, non-wrapping addresses.
+  The object claim is a composition of the five arithmetic intervals.
 * [The runtime comparison](../Compare.lean) evaluates the decoded words on
   every transform, product and dot-product case. The hardware probes are
   built separately with instrumentation and may have different code layout.
@@ -131,3 +192,8 @@ as a reference. This project supplies its own restricted semantics.
 * [Twelve controls](../tests/Object.lean) cover malformed encodings,
   invalid memory operands and well-formed edits to data, blends, shifts
   and shuffles. The expected symbolic and concrete counts are checked.
+* [Sixteen further controls](../tests/ProductObject.lean) exercise stack
+  separation, sign-mask order, paired-byte shuffles, prepared factors,
+  iterator geometry, input and output blends, and the reduction constant.
+  A failed symbolic match is evidence of a missing certificate. Concrete
+  differences are checked separately for the mask, shift and factor edits.

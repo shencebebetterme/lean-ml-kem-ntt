@@ -5,8 +5,18 @@ give the required polynomial product. Two mutually inverse functions could
 still share a wrong permutation. This proof therefore includes a direct formula
 for each transformed coefficient and a separate convolution reference.
 
+[The byte-level proof](object.md) uses this mathematics through two
+interfaces. [`transform_eq`](../MlKem/Object/Refinement.lean) relates each
+compiled transform and sign correction to the layer model.
+[`Mac.correct`](../MlKem/Object/Mac.lean) relates the compiled product
+regions to the same accumulator used in the source proof. Both statements
+hold for arbitrary word inputs. Interpreting those words as field elements
+requires the bounds below.
+
 ```mermaid
 flowchart TD
+  O["Five compiled arithmetic intervals"] --> A
+  O --> W
   Q["Quoted Rust arithmetic"] --> S["Bit-vector operators"]
   S --> B["Bounds and field residues"]
   I["In-place iteration"] --> P["Portable layers"]

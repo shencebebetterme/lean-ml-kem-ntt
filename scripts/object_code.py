@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect contiguous VEX instruction bytes and their PC-relative data from Rust's rlib."""
+"""Collect contiguous x86 instruction bytes and their PC-relative data from Rust's rlib."""
 
 import argparse
 import hashlib
@@ -18,7 +18,23 @@ MANIFEST = ROOT / "object" / "Cargo.toml"
 OUTPUT = ROOT / "MlKem" / "Object" / "Generated.lean"
 TARGET = "x86_64-unknown-linux-gnu"
 RUSTC = "4a4ef493e3a1488c6e321570238084b38948f6db"
-NAMES = {"forward": "3ntt", "inverse": "11ntt_inverse"}
+# Legacy Rust symbols include a hash which can vary with the build path.
+MONT = "6ml_kem7algebra10montgomery"
+NAMES = {
+    "forward": MONT + "4avx23ntt",
+    "inverse": MONT + "4avx211ntt_inverse",
+    "canonical": "14module_lattice10montgomery12canonicalize",
+    "prepare": MONT + "11PreparedNtt3new8new_avx2",
+    "accumulate": MONT + "10accumulate15accumulate_avx2",
+}
+LIMITS = {
+    "forward": (0x23, 0x92F, "ff1500000000", "4c8db424"),
+    "inverse": (0x25, 0xB06, "ff1500000000", "4c8db424"),
+    "canonical": (0xA, 0x7D8, "4889f8", "4881c4a8020000"),
+    "prepare": (0x1B, 0xF1, "ff1500000000", "5b"),
+    "accumulate": (0x7, 0x2E2, "4881ec08060000", "488db42400040000"),
+}
+PRODUCT = ROOT / "MlKem" / "Object" / "ProductData.lean"
 
 
 def require(test, message):
@@ -67,7 +83,7 @@ class ObjectFile:
         self.names = [strings[h[0]:].split(b"\0", 1)[0].decode() for h in self.headers]
 
     def section(self, function):
-        prefix = ".text._ZN6ml_kem7algebra10montgomery4avx2" + NAMES[function]
+        prefix = ".text._ZN" + NAMES[function]
         indices = [i for i, name in enumerate(self.names)
                    if re.fullmatch(re.escape(prefix) + r"17h[0-9a-f]{16}E", name)]
         require(len(indices) == 1, f"missing or ambiguous Rust symbol for {function}")
@@ -125,9 +141,9 @@ def read_rows(obj, path, name):
         rows.append(Row(pc, blob, match[3].split("#")[0].strip()))
     require(cursor == len(code), "partial text section")
     # Use a fixed boundary to make a change to either surrounding call site visible.
-    lo, hi = (0x23, 0x92F) if name == "forward" else (0x25, 0xB06)
-    require([r.code for r in rows if r.pc + len(r.code) == lo] == [bytes.fromhex("ff1500000000")]
-            and any(r.pc == hi and r.code.startswith(bytes.fromhex("4c8db424")) for r in rows),
+    lo, hi, prior, after = LIMITS[name]
+    require([r.code for r in rows if r.pc + len(r.code) == lo] == [bytes.fromhex(prior)]
+            and any(r.pc == hi and r.code.startswith(bytes.fromhex(after)) for r in rows),
             f"{name} core boundaries changed")
     taken = []
     relevant = {k: v for k, v in reloc.items() if lo <= k < hi}
@@ -138,7 +154,14 @@ def read_rows(obj, path, name):
         data = ()
         if entry is not None:
             require(r.code[-4:] == bytes(4), "expected a zero PC32 displacement")
-            count = 256 if r.code[0] == 0x48 else 1 if r.code[:2] in (b"\xc4\xe2", b"\xc4\x62") else 16
+            if name == "canonical":
+                count = 8
+            elif name == "prepare":
+                count = 128 if r.code[0] == 0x48 else 16 if r.code[0] == 0xc5 else 1
+            elif name == "accumulate":
+                count = 2
+            else:
+                count = 256 if r.code[0] == 0x48 else 1 if r.code[:2] in (b"\xc4\xe2", b"\xc4\x62") else 16
             data = obj.words(entry, count)
         taken.append(Row(r.pc, r.code, r.operands, data))
     require(not relevant and b"".join(r.code for r in taken) == code[lo:hi], "incomplete core")
@@ -179,6 +202,9 @@ namespace MlKem.Object.Image
         sha = hashlib.sha256(raw).hexdigest()
         print(f"{name}  {len(raw)} bytes  {len(rows)} instructions  sha256 {sha}")
         out += f"\n-- .text + 0x{rows[0].pc:x}, {len(raw)} bytes, SHA-256 {sha}\n"
+        if name not in ("forward", "inverse"):
+            out += f"def {name} : List Raw := [\n" + ",\n".join(r.lean() for r in rows) + "]\n"
+            continue
         groups = parts(rows)
         for suffix, group in zip(["Init", "Setup", "Body", "Latch", "Exit"], groups, strict=True):
             out += f"def {name}{suffix} : List Raw := ["
@@ -193,13 +219,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    text = generate(collect())
+    rows = collect()
+    for path, names in ((OUTPUT, ("forward", "inverse")),
+                        (PRODUCT, ("canonical", "prepare", "accumulate"))):
+        text = generate({name: rows[name] for name in names})
+        if args.check:
+            if path.read_text() != text:
+                raise SystemExit(f"object bytes or data changed, review {path.relative_to(ROOT)}")
+        else:
+            path.write_text(text)
     if args.check:
-        if OUTPUT.read_text() != text:
-            raise SystemExit("object bytes or data changed, review MlKem/Object/Generated.lean")
-        print("Both instruction streams and their data match the locked registry build.")
-    else:
-        OUTPUT.write_text(text)
+        print("All five instruction streams and their data match the locked registry build.")
 
 
 if __name__ == "__main__":
