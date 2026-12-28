@@ -20,3 +20,7 @@ path = "vendor/lean-crypto-automation"
 [[lean_exe]]
 name = "witness"
 root = "Witness"
+
+[[lean_exe]]
+name = "keys"
+root = "Keys"

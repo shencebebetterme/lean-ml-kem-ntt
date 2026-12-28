@@ -26,6 +26,7 @@ NAMES = {
     "canonical": "14module_lattice10montgomery12canonicalize",
     "prepare": MONT + "11PreparedNtt3new8new_avx2",
     "accumulate": MONT + "10accumulate15accumulate_avx2",
+    "addition": "14module_lattice10montgomery3add",
 }
 LIMITS = {
     "forward": (0x23, 0x92F, "ff1500000000", "4c8db424"),
@@ -33,8 +34,10 @@ LIMITS = {
     "canonical": (0xA, 0x7D8, "4889f8", "4881c4a8020000"),
     "prepare": (0x1B, 0xF1, "ff1500000000", "5b"),
     "accumulate": (0x7, 0x2E2, "4881ec08060000", "488db42400040000"),
+    "addition": (0xB, 0x3E8, "4889fb", "4889e6"),
 }
 PRODUCT = ROOT / "MlKem" / "Object" / "ProductData.lean"
+ADDITION = ROOT / "MlKem" / "Object" / "AdditionData.lean"
 
 
 def require(test, message):
@@ -175,7 +178,7 @@ def read_rows(obj, path, name):
         data = ()
         if entry is not None:
             require(r.code[-4:] == bytes(4), "expected a zero PC32 displacement")
-            if name == "canonical":
+            if name in ("canonical", "addition"):
                 count = 8
             elif name == "prepare":
                 count = 128 if r.code[0] == 0x48 else 16 if r.code[0] == 0xc5 else 1
@@ -242,15 +245,16 @@ def main():
     args = parser.parse_args()
     rows = collect()
     for path, names in ((OUTPUT, ("forward", "inverse")),
-                        (PRODUCT, ("canonical", "prepare", "accumulate"))):
+                        (PRODUCT, ("canonical", "prepare", "accumulate")),
+                        (ADDITION, ("addition",))):
         text = generate({name: rows[name] for name in names})
         if args.check:
             if path.read_text() != text:
                 raise SystemExit(f"object bytes or data changed, review {path.relative_to(ROOT)}")
-        else:
+        elif not path.exists() or path.read_text() != text:
             path.write_text(text)
     if args.check:
-        print("All five instruction streams and their data match the locked registry build.")
+        print("All six instruction streams and their data match the locked registry build.")
 
 
 if __name__ == "__main__":

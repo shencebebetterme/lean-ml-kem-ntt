@@ -26,7 +26,7 @@ struct Region {
     table_bytes: usize,
 }
 
-const REGIONS: [Region; 5] = [
+const REGIONS: [Region; 6] = [
     Region {
         name: "forward",
         prefix: "_ZN6ml_kem7algebra10montgomery4avx23ntt17h",
@@ -55,6 +55,12 @@ const REGIONS: [Region; 5] = [
         name: "accumulate",
         prefix: "_ZN6ml_kem7algebra10montgomery10accumulate15accumulate_avx217h",
         span: 0x7..0x2e2,
+        table_bytes: 0,
+    },
+    Region {
+        name: "addition",
+        prefix: "_ZN14module_lattice10montgomery3add17h",
+        span: 0xb..0x3e8,
         table_bytes: 0,
     },
 ];

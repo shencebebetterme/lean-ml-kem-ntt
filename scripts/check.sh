@@ -17,6 +17,11 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
     MlKem.Object.Witness.first_change MlKem.Object.Witness.unit_differences MlKem.Object.Witness.selected_word \
     MlKem.Object.Witness.edit_core MlKem.Object.Witness.units MlKem.Object.Witness.separates \
     MlKem.Object.Canonical.scanned MlKem.Object.Canonical.correct \
+    MlKem.Object.Addition.scanned MlKem.Object.Addition.core_word MlKem.Object.Addition.correct \
+    MlKem.PublicKey.pack_val MlKem.PublicKey.bytes_eq MlKem.PublicKey.recover \
+    MlKem.PublicKey.encode_eq MlKem.PublicKey.encode_length MlKem.PublicKey.operands_eq \
+    MlKem.PublicKey.row_correct MlKem.PublicKey.rowAt_correct \
+    MlKem.PublicKey.key_correct MlKem.PublicKey.key_length \
     MlKem.Object.Prepare.scanned MlKem.Object.Prepare.correct \
     MlKem.Object.Mac.scanned MlKem.Object.Mac.scaled MlKem.Object.Mac.reduction \
     MlKem.Object.Mac.step_inv MlKem.Object.Mac.fold_inv MlKem.Object.Mac.correct \
@@ -47,21 +52,26 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
 
 lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
+lake env lean -DwarningAsError=true --run tests/Addition.lean
 lake env lean -DwarningAsError=true --run tests/Window.lean
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path object/Cargo.toml --check
+cargo clippy --locked --manifest-path object/Cargo.toml -- -D warnings
 python3 scripts/object_code.py --check
 cargo fmt --manifest-path audit/Cargo.toml --check
 cargo clippy --locked --manifest-path audit/Cargo.toml -- -D warnings
 python3 tests/elf.py
 python3 scripts/extract.py --check
 if [[ ${1:-} == --all ]]; then
+    python3 scripts/keys.py --all
     lake build witness
     python3 scripts/figure.py --check
     python3 tests/source.py --proof-tests
 else
+    python3 scripts/keys.py
     python3 tests/source.py
 fi
+python3 tests/key_controls.py
 python3 scripts/prepare.py
 lake build compare
 cargo fmt --manifest-path interop/Cargo.toml --check

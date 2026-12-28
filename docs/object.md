@@ -1,4 +1,4 @@
-# Five compiled regions, one polynomial product
+# Six compiled intervals across two results
 
 [Object.product_correct](../MlKem/Object/Refinement.lean) uses a different
 left-hand side from the [source proof](../MlKem/Source/Refinement.lean).
@@ -12,7 +12,9 @@ on the right remains the same [signed schoolbook convolution](../MlKem/Product.l
 | `module_lattice::montgomery::canonicalize` | `[0xa, 0x7d8)` | 1,998 | 293 | 290 |
 | `PreparedNtt::new::new_avx2` | `[0x1b, 0xf1)` | 214 | 37 | 220 |
 | `accumulate::accumulate_avx2` | `[0x7, 0x2e2)` | 731 | 107 | 33 + 256k + 226 |
-| **Static total** | | **8,044** | **1,363** | |
+| **Product subtotal** | | **8,044** | **1,363** | |
+| `module_lattice::montgomery::add` | `[0xb, 0x3e8)` | 989 | 161 | 161 |
+| **Static total** | | **9,033** | **1,524** | |
 
 The two transform intervals begin after the input copy. Both stop before the output
 copy and the call that normalizes signs. The vector arithmetic includes
@@ -21,9 +23,18 @@ the final forward reduction and the inverse scale. Loop counters and
 address setup contribute to the static counts. Each loop executes its
 34 vector instructions eight times. The last column counts one execution
 of a region, with `k` term pairs in the accumulator. [The transform counts](../MlKem/Object/Certificate.lean)
-and [the remaining counts](../MlKem/Object/Refinement.lean) are checked by Lean.
+and [the other product counts](../MlKem/Object/Refinement.lean) are checked by Lean.
 The static total counts each interval once, even when the product calls it
 more than once.
+
+The [public key](public-key.md) uses the addition interval in place of the
+inverse transform. [Its decoder](../MlKem/Object/Addition.lean) accepts
+two 512-byte input regions at RSI and RDX and a separate aligned 512-byte
+temporary at RSP. Each group of eight words receives two `PADDW` operations.
+The first adds the pair, the second adds the bit pattern 62207 for −3329.
+For canonical inputs the exact signed result lies in [−3329, 3327].
+The sign correction then computes the modular sum. [Five controls](../tests/Addition.lean)
+include reading one buffer twice and changing a single word in constant data.
 
 ## What runs between the transforms?
 
@@ -170,7 +181,8 @@ python3 tests/elf.py
 lake build MlKem.Object.Separation MlKem.Object.Access
 lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
-lake build MlKem.Object.Window
+lake build MlKem.Object.Window MlKem.PublicKey
+lake env lean -DwarningAsError=true --run tests/Addition.lean
 lake env lean -DwarningAsError=true --run tests/Window.lean
 lake exe witness
 ```
@@ -179,8 +191,9 @@ lake exe witness
 without a probe, a source patch or target-specific assembly wrappers.
 Cargo uses release mode, one code generation unit, Rust 1.94.0
 (`4a4ef493e3a1488c6e321570238084b38948f6db`) and the explicit
-`x86_64-unknown-linux-gnu` target. The sole purpose of [the client](../object/src/lib.rs)
-is to have Cargo build the library in that configuration.
+`x86_64-unknown-linux-gnu` target. [A small library](../object/src/lib.rs)
+pulls in the release crate. The [ACVP client](../object/src/bin/public.rs)
+uses the public API from this same manifest.
 
 [The collector](../scripts/object_code.py) selects the single object in
 the `ml_kem` archive with GNU `ar`. It reads ELF64 symbol and relocation
@@ -192,8 +205,9 @@ these instructions end in a four-byte displacement. The bytes retain their
 original zero placeholders. Each row includes the referenced data, from a single word to a 256-word
 table, as little-endian halfwords.
 
-CI compares the [transform bytes](../MlKem/Object/Generated.lean) and
-[product bytes](../MlKem/Object/ProductData.lean), including resolved data. The SHA-256 comments describe the text intervals
+CI compares the [transform bytes](../MlKem/Object/Generated.lean),
+[product bytes](../MlKem/Object/ProductData.lean) and
+[addition bytes](../MlKem/Object/AdditionData.lean), including resolved data. The SHA-256 comments describe the text intervals
 only. Symbol hashes, paths and unrelated sections can vary. The proof is
 specific to the compiled intervals and associated data. A compiler upgrade
 requires review and a fresh check.
@@ -208,7 +222,7 @@ boundary while preserving the concatenated bytes.
 
 Two implementations check the correspondence in opposite directions.
 
-* The Python collector above uses GNU tools to recover the five intervals,
+* The Python collector above uses GNU tools to recover the six intervals,
   verifies the ELF permissions and emits Lean declarations.
 * [Lean](../tests/Rows.lean) exports the actual values of those declarations.
   [A Rust reader](../audit/src/main.rs) opens the Cargo archive with
@@ -220,8 +234,8 @@ Two implementations check the correspondence in opposite directions.
   to the next instruction. It compares each instruction and each referenced
   word, rejecting missing, duplicate or extra evidence.
 
-The independent reader checks **1,363 instructions**, **7 in-region
-branches**, **83 relocations** and **2,371 halfword references**. Repeated
+The independent reader checks **1,524 instructions**, **7 in-region
+branches**, **84 relocations** and **2,379 halfword references**. Repeated
 references count again. Ten controls cover the two cases above, a table
 edit, dropped data, omitted or extra rows, writable constants, an incorrect
 relocation type, an overlong range and a misplaced displacement. The test

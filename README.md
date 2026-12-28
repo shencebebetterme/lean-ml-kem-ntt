@@ -1,7 +1,7 @@
 # ML-KEM NTT · From x86-64 bytes to polynomials in Lean
 
 [![Verification](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Main theorem](MlKem/Object/Refinement.lean) · [Object code](docs/object.md) · [Trace explorer](docs/trace/) · [Proof guide](docs/proof.md)
+[中文导读](docs/zh.md) · [Main theorem](MlKem/Object/Refinement.lean) · [Public keys](docs/public-key.md) · [Object code](docs/object.md) · [Trace explorer](docs/trace/) · [Proof guide](docs/proof.md)
 
 **Can an inverse NTT pass every basis test and still be wrong?**
 
@@ -45,10 +45,31 @@ pointers through two byte arrays. For any valid starting index, one
 inverse recovers the sum of up to four products. The limit comes from a
 [32-bit accumulator bound](MlKem/Machine/Accumulator.lean).
 
+### Can those words reproduce a public key?
+
+**88,800 bytes agree across all 75 NIST test cases** in a [pinned ACVP
+KeyGen set](docs/public-key.md). RustCrypto starts from the published
+test seeds. The Lean model receives independently sampled arrays. Both
+produce the public bytes before the harness opens the comparison.
+
+The [public key theorem](MlKem/PublicKey.lean) starts **after sampling**.
+For every matrix, vector, error and 32-byte suffix of the specified sizes
+at ranks 2, 3 and 4, the arithmetic and encoding model agrees with a
+coefficient specification. This path uses forward transforms, preparation,
+accumulation, [an additional SSE2 interval](MlKem/Object/Addition.lean)
+and sign correction. The mathematical inverse occurs in the specification.
+
+```sh
+python3 scripts/keys.py         # one case per parameter set
+python3 scripts/keys.py --all   # all 75, including the three checked-in examples
+```
+
+## Evidence
+
 | Evidence | What a reviewer can check |
 |---|---|
-| [8,044 bytes in 1,363 static instructions](docs/object.md) | Five symbol-relative intervals from an uninstrumented `ml-kem 0.3.8` build, with resolved read-only data. CI regenerates them from the original crates. |
-| [83 constant references](audit/src/main.rs) | A second reader decodes the archive with `iced-x86`. It checks the Lean rows, all seven branch destinations and 2,371 referenced words. |
+| [9,033 bytes in 1,524 static instructions](docs/object.md) | Six symbol-relative intervals from an uninstrumented `ml-kem 0.3.8` build, with resolved read-only data. CI regenerates them from the original crates. |
+| [84 constant references](audit/src/main.rs) | A second reader decodes the archive with `iced-x86`. It checks the Lean rows, all seven branch destinations and 2,379 referenced words. |
 | [512 transform outputs](MlKem/Object/Certificate.lean) | All seven layers in each direction, for arbitrary 16-bit input words and arbitrary scratch values. [The access check](MlKem/Object/Access.lean) also visits reads in dead writes. |
 | [384 prepared words](MlKem/Object/Prepare.lean) | Byte shuffles separate even and odd coefficients. The output theorem checks every position in all three streams. |
 | [One update for any number of terms](MlKem/Object/Mac.lean) | A loop invariant connects the decoded dword operations to the source model bit for bit. [The reduction proof](MlKem/Object/MacWords.lean) explains a compiler-generated multiply by 4,076,929,024. |
@@ -59,7 +80,8 @@ inverse recovers the sum of up to four products. The limit comes from a
 decoded arithmetic under [explicit entry conditions](docs/object.md).
 They assume the ELF collector, the restricted instruction semantics,
 disjoint buffers and a valid iterator header. Calls, copies, linking,
-dispatch, timing and the rest of the KEM are outside the claim.
+dispatch, timing, hash functions, sampling and the rest of the KEM are
+outside the claim. The [encoding model](MlKem/Encode12.lean) is handwritten.
 
 ## Watch two correct implementations disagree
 
@@ -96,7 +118,7 @@ node --test tests/trace.mjs     # check the offline explorer with Node 20+
 ```
 
 `--lean` uses the checked-in evidence without Rust. The default
-`scripts/check.sh` includes the object rebuild and 67 smoke records.
+`scripts/check.sh` includes the object rebuild, three ACVP keys and 67 smoke records.
 The full run checks 588 individual transforms, 136 multiply-accumulates
 and inner products, 34 products and one table record. The portable probe
 is mandatory. The measured AVX2 trace is conditional on CPU support.
@@ -113,6 +135,7 @@ The Lean instruction interpreter runs on every host.
    and [the sign at degree 256](MlKem/Shift.lean).
 4. [Inspect the Rust correspondence](docs/source.md), [twelve transform edits](tests/Object.lean),
    [sixteen product edits](tests/ProductObject.lean), [eight iterator checks](tests/Window.lean),
+   [five addition controls](tests/Addition.lean), [public key controls](tests/key_controls.py),
    [ten source edits](tests/source.py), [ten extraction controls](tests/elf.py)
    and [trace controls](tests/negative.py).
 5. [Review CI](scripts/check.sh). The audit checks theorem dependencies,

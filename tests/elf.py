@@ -45,7 +45,8 @@ def main():
     rlib = collector.archive()
     subprocess.run(["cargo", "build", "--locked", "--manifest-path", MANIFEST,
                     "--target-dir", CHECKER.parents[1]], cwd=ROOT, check=True)
-    subprocess.run(["lake", "build", "MlKem.Object.Generated", "MlKem.Object.ProductData"],
+    subprocess.run(["lake", "build", "MlKem.Object.Generated", "MlKem.Object.ProductData",
+                    "MlKem.Object.AdditionData"],
                    check=True, cwd=ROOT)
     rows = subprocess.check_output(
         ["lake", "env", "lean", "-DwarningAsError=true", "--run", "tests/Rows.lean"],

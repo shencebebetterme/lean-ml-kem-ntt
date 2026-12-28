@@ -13,6 +13,10 @@ regions to the same accumulator used in the source proof. Both statements
 hold for arbitrary word inputs. Interpreting those words as field elements
 requires the bounds below.
 
+A [second result](public-key.md) uses the forward transform,
+accumulator, an extra SSE2 addition region and a two-coefficient
+encoder to reach public bytes from sampled inputs.
+
 ```mermaid
 flowchart TD
   O["Five compiled arithmetic intervals"] --> A

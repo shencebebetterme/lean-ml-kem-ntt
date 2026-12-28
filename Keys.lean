@@ -1,0 +1,53 @@
+import MlKem.PublicKey
+
+/-!
+Read sampled public test cases, with no expected answers in the input.
+Cross-check the arithmetic, memory and coefficient models before emitting bytes.
+-/
+open MlKem MlKem.PublicKey
+
+private def fixed {α : Type} (n : Nat) (xs : List α) : IO (Vector α n) := do
+  let a := xs.toArray
+  if h : a.size = n then return ⟨a,h⟩
+  else throw (IO.userError s!"expected {n} entries, got {a.size}")
+
+private def values (bound : Nat) (s : String) : IO (List (Fin bound)) :=
+  (s.splitOn ",").mapM fun t => do
+    let some n := t.toNat? | throw (IO.userError "bad number")
+    if h : n < bound then return ⟨n,h⟩
+    else throw (IO.userError s!"word outside [0,{bound})")
+
+private def parse (k : Nat) (seed : String) (fields : List String) : IO (Inputs k) := do
+  unless 2 ≤ k && k ≤ 4 do throw (IO.userError "bad rank")
+  unless fields.length == k*k + 2*k do throw (IO.userError "bad polynomial count")
+  let rho ← fixed 32 ((← values 256 seed).map fun b => BitVec.ofNat 8 b.val)
+  let polys ← fields.mapM fun p => do fixed 256 (← values 3329 p)
+  let rows ← (List.range k).mapM fun i => fixed k ((polys.drop (i*k)).take k)
+  let matrix ← fixed k rows
+  let s ← fixed k ((polys.drop (k*k)).take k)
+  let e ← fixed k (polys.drop (k*k + k))
+  return ⟨matrix, s, e, rho⟩
+
+private def check {k : Nat} (x : Inputs k) : IO (List Nat) := do
+  let sh := transform x.s
+  let eh := transform x.e
+  let extra : Object.Window.Surroundings := ⟨fun _ => 83, fun _ => 123, fun _ _ => 49⟩
+  for i in List.finRange k do
+    let actual := rowAt ⟨4096,16384⟩ 3 extra x.matrix[i.val] sh eh[i.val]
+    unless actual == some (row x.matrix[i.val] sh eh[i.val]) do
+      throw (IO.userError s!"byte-addressed iteration differs at row {i.val}")
+  let result := (key x).map BitVec.toNat
+  unless result == spec x do throw (IO.userError "coefficient specification differs")
+  return result
+
+def main : IO Unit := do
+  let stdin ← IO.getStdin
+  repeat
+    let line ← stdin.getLine
+    if line.isEmpty then break
+    let id :: rank :: seed :: fields := line.trimAscii.toString.splitOn " "
+      | throw (IO.userError "bad input")
+    let some tc := id.toNat? | throw (IO.userError "bad case")
+    let some k := rank.toNat? | throw (IO.userError "bad rank")
+    let bytes ← check (← parse k seed fields)
+    IO.println s!"{tc} {String.intercalate "," (bytes.map toString)}"

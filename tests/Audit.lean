@@ -38,3 +38,8 @@ import MlKem
 #print axioms MlKem.Object.Window.loop_eq
 #print axioms MlKem.Object.Window.accumulate_eq
 #print axioms MlKem.Object.Window.dot_correct
+#print axioms MlKem.Object.Addition.correct
+#print axioms MlKem.PublicKey.recover
+#print axioms MlKem.PublicKey.rowAt_correct
+#print axioms MlKem.PublicKey.key_correct
+#print axioms MlKem.PublicKey.key_length
