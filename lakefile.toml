@@ -16,3 +16,7 @@ root = "Compare"
 [[require]]
 name = "lean-crypto-automation"
 path = "vendor/lean-crypto-automation"
+
+[[lean_exe]]
+name = "witness"
+root = "Witness"

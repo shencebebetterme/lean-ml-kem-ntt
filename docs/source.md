@@ -5,6 +5,10 @@ come directly from small Rust bodies. The two register programs are
 generated from calls in the AVX2 wrappers. Handwritten models supply the
 meaning of those calls and the geometry of the array loops.
 
+The separate [object proof](object.md) starts from uninstrumented Rust
+object sections and joins the source model at the vector core outputs.
+Its binary coverage and trust assumptions differ from the quotations below.
+
 ## Reproduce the quotations
 
 `scripts/extract.py` reads the original crates.io archives, checks their SHA-256
@@ -115,7 +119,7 @@ is an independent runtime check of 1,024 outputs when AVX2 is available.
 
 The trusted correspondence includes the extractor, the quotation semantics,
 handwritten structural models and the binding of Rust names to Lean definitions.
-Lean checks the expanded terms. Coverage excludes general Rust semantics,
+Lean checks the expanded terms. This source path excludes general Rust semantics,
 borrow checking, allocation, raw loads, ABI, runtime dispatch, generated
 instructions, NEON and the RV32I software multiply path. No assertion about
 timing, side channels or the security of the full KEM follows from these

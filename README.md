@@ -1,142 +1,116 @@
-# RustCrypto ML-KEM NTT in Lean 4
+# ML-KEM NTT · From AVX2 bytes to polynomials in Lean
 
 [![Verification](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Offline explorer](docs/trace/) · [Rust correspondence](docs/source.md) · [Proof guide](docs/proof.md) · [FIPS 203](https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf)
+[中文导读](docs/zh.md) · [Main theorem](MlKem/Object/Refinement.lean) · [Object code](docs/object.md) · [Trace explorer](docs/trace/) · [Proof guide](docs/proof.md)
 
-**For every pair of 256-coefficient polynomials, the modeled RustCrypto
-pipeline computes their schoolbook product modulo $X^{256}+1$ and 3329.**
-This includes the forward and inverse transforms, Montgomery arithmetic,
-prepared base-case multiplication and the AVX2 shuffle network. Lean checks
-separate theorems for the portable and packed paths.
+**Can an inverse NTT pass every basis test and still be wrong?**
+Here is a one-word experiment with RustCrypto's inverse NTT. The original
+passes the proof. A deliberately edited copy passes all 256 unit inputs
+and fails on a vector with just one nonzero coefficient.
 
-Start with [the end-to-end proofs](MlKem/Source/Refinement.lean) and
-[the independent coefficient formula](MlKem/Product.lean).
-The following is the portable statement in `MlKem.Source`.
+[![Changing the inverse table word 1628 to 1629 in a test copy changes 64 outputs on 161 times X squared. Output 2 goes from 1617 to 1591.](docs/witness.svg)](docs/object.md)
+
+```sh
+lake exe witness
+```
+
+With [elan](https://github.com/leanprover/elan), this runs the
+[experiment](Witness.lean) on the checked-in bytes. No Rust build or AVX2
+CPU is needed. [Lean proves why 161 works](MlKem/Object/Witness.lean).
+It is the first nonnegative operand that changes the signed high product
+for those two table words. The edit is synthetic and local to the demo.
+
+## The result
+
+For **every pair of 256-coefficient polynomials modulo 3329**, the checked
+pipeline produces the [schoolbook convolution](MlKem/Product.lean) modulo
+$X^{256}+1$. The specification accounts for the sign of terms that wrap
+around degree 256. It uses no transform or twiddle table.
 
 ```lean
 theorem product_correct (a b : Poly) :
-    inverse (multiply (forward (load a)) (forward (load b))) =
+    inverse (Source.multiply (forward (load a)) (forward (load b))) =
       load (schoolbook a b)
 ```
 
-`Poly` contains 256 arbitrary elements of `Fin 3329`. The left side operates
-on 16- and 32-bit words. The right side is a signed convolution with
-wraparound. The [AVX2 statement](MlKem/Source/Refinement.lean) substitutes a
-separate register layout and a different inverse reduction schedule.
+In [`MlKem.Object`](MlKem/Object/Refinement.lean), `forward` and `inverse`
+execute the decoded vector cores and apply a word-level sign correction.
+`Source.multiply` models the prepared RustCrypto product. The adjacent
+`dot_correct` theorem covers up to four polynomial pairs and one final
+inverse. The length bound comes from the 32-bit accumulator.
 
-[The inner-product proofs](MlKem/Dot.lean) extend this to **a sum of up to
-four products with one final inverse**. Both `Source.dot_correct` and
-`Source.Simd.dot_correct` start with coefficients. The reference simply
-adds the schoolbook results. The algebraic lemma `ntt_dot` works for
-arbitrarily many pairs. The length bound enters at the wide accumulator.
+| Evidence | What a reviewer can check |
+|---|---|
+| [5,101 bytes of object code](docs/object.md) | Both AVX2 transform cores, including seven layers each, use instructions and constants from a locked, uninstrumented `ml-kem 0.3.8` build. |
+| [1,386 vector writes](MlKem/Object/Access.lean) | Every modeled lane read is in bounds and comes from an input slot or an earlier write, even if the result is later overwritten. |
+| [512 symbolic output checks](MlKem/Object/Certificate.lean) | All 256 positions in both directions, for arbitrary input words and arbitrary scratch values. The same expressions are checked by Lean and replayed with Nanoda. |
+| [Two Rust paths](MlKem/Source/Refinement.lean) | Separate portable and packed proofs connect source-derived definitions to direct evaluation, inverse transform and polynomial multiplication. |
+| [759 differential records](Compare.lean) | The executable checker compares Rust, source quotations, the decoded cores and independent references. It checks 1,053,696 intermediate words per available backend. |
 
-## Why do 1643 and −1686 both pass?
+**Proof boundary.** The byte intervals start after the input copy and stop
+before the output copy. The ELF collector and restricted instruction
+semantics are trusted. Calls, ABI, linking, dispatch, timing and the rest
+of the KEM are outside the claim. Sign correction and multiplication
+enter through the source model. [Exact offsets, assumptions and controls](docs/object.md)
+are part of the result.
 
-Open `docs/trace/index.html` in a local checkout to [inspect the recorded
-trace](docs/trace/). To take the demo to an interview, run
-`python3 scripts/bundle.py` and open `.build/ntt-explorer.html` offline.
-That single file includes the recorded data, with no build or server required.
+## Watch two correct implementations disagree
 
-The third inverse butterfly layer leaves 61 different signed words in the
-two backends for this input. At coefficient 37, AVX2
-keeps the sum −1686 while the portable path reduces it to 1643. Both
-represent the same field element. Each also matches its own Lean model
-bit for bit. Select another cell to see its physical address and inputs.
+[![Recorded inverse stage 3 at register 2 lane 5](docs/trace/preview.png)](docs/trace/)
 
-[The snapshot theorems](MlKem/Source/Trace.lean) lift this observation to
-**every stage and every physical lane** of the quoted models. Forward
-words agree exactly after reindexing. For canonical inverse inputs, 3329
-divides the signed difference at each capture. The proof also bounds each
-unreduced word before the next butterfly.
+At coefficient 37, AVX2 keeps −456 + (−1230) = **−1686**. The portable path
+reduces the sum to **1643**. Both words represent the same residue. On this
+input 61 positions have different signed values at the third inverse layer.
+Each matches its own model bit for bit.
 
-[![Inverse stage 3, coefficient 37, at register 2 lane 5](docs/trace/preview.png)](docs/trace/)
+Open [`docs/trace/index.html`](docs/trace/index.html) in a local clone,
+or run `python3 scripts/bundle.py` to create the single offline file
+`.build/ntt-explorer.html`. Choose a cell to trace its inputs, physical
+register and field value.
 
-## How close is the proof to Rust?
-
-[Selected Rust bodies](MlKem/Source/Generated.lean) are generated directly from
-the hash-pinned `ml-kem 0.3.8` and `module-lattice 0.2.7` archives. A small
-[Lean grammar](MlKem/Source/Syntax.lean) interprets their casts, shifts,
-assignments, lane arithmetic and shuffle immediates. The [AVX2 extractor](scripts/network.py)
-also translates the layer order, widths, table parameters and shuffles.
-[Lean checks the resulting programs](MlKem/Source/Network.lean) against
-independent layout formulas, including every captured stage. Handwritten
-models supply the intrinsic semantics, loop geometry and table construction.
-CI regenerates the quotations and checks executable traces from the original crates.
-
-The theorems are about the resulting Lean terms. The [correspondence
-map](docs/source.md) lists the manual steps and unverified boundary, including
-the extractor, runtime dispatch, memory operations, compiler, NEON and timing.
-This repository addresses functional correctness of the transform and product.
+[The stage theorems](MlKem/Source/Trace.lean) cover the quoted models at
+every captured lane. Forward words agree exactly after reindexing. For
+canonical inverse inputs the signed difference is a multiple of 3329.
+The object proof checks the completed core in each direction. Compiler
+scheduling can interleave work from adjacent layers.
 
 ## Reproduce
 
-With [elan](https://github.com/leanprover/elan), [rustup](https://rustup.rs/)
-and Python 3.10 or newer on Linux, run one of the following commands. Lean
-4.35.0 and Rust 1.94.0 are pinned. The Lean build uses the bundled toolchain and a local
-snapshot of the automation library.
+On Linux x86-64, install elan, Python 3.10+, [rustup](https://rustup.rs/)
+and GNU binutils. The repository pins Lean 4.35.0 and Rust 1.94.0.
 
 ```sh
-scripts/check.sh --lean   # build, regressions, axiom audit, leanchecker and Nanoda
-scripts/check.sh          # also regenerate and compare 67 Rust records
-scripts/check.sh --all    # run the complete 759-record suite and replay the viewer data
-node --test tests/trace.mjs  # optional locally, checks the math and bundle with Node 20+
+lake exe witness                # the one-word experiment
+scripts/check.sh --lean         # proofs, access checks, controls and two kernel replays
+python3 scripts/object_code.py --check  # rebuild the unmodified crate and compare bytes and data
+scripts/check.sh --all          # all proofs, source edits, object rebuild and Rust comparisons
+node --test tests/trace.mjs     # check the offline explorer with Node 20+
 ```
 
-The first command needs no Rust installation or crate downloads. The other
-two shell commands use Cargo's locked dependencies and prepare instrumented copies in
-`.build/`. Only deterministic public test data is used.
-
-| Full suite | Records | Independent comparison |
-|---|---:|---|
-| Tables and register positions | 1 | Powers, inverse multiples, gamma, scale and 1,024 shuffle labels on AVX2 |
-| Forward and inverse | 588 | Six edge inputs, all 256 basis vectors and 32 samples in each direction |
-| MAC and inner product | 136 | 34 families for each K from 1 to 4, checking both the NTT-domain sum and the coefficient result |
-| Negacyclic products | 34 | Schoolbook convolution including $X^{255}X=-1$ |
-
-This covers **1,053,696 signed intermediate values per available backend**.
-The portable trace is mandatory. AVX2 is captured on CPUs that support it.
-The Lean AVX2 model is evaluated on every host. A successful AVX2 run prints
-
-```text
-Matched 759 records, 1053696 portable and 1053696 AVX2 signed stage lanes.
-```
-
-[Negative controls](tests/negative.py) deliberately alter one coefficient,
-drop a record and repeat a label. A mismatch identifies the case, direction,
-layer and lane. For example, changing one packed register value reports
-`fwd/zero AVX2 len=2 lane 31`. A second [set of controls](tests/source.py)
-checks ten edits in memory before any instrumentation. Changing an AVX2
-selector from `0x20` to `0x21` must fail the Lean routing proof at lane zero.
-The shared command `#crypto_reject table 0` checks the diagnostic tag and row.
+`--lean` uses the checked-in evidence without Rust. The default
+`scripts/check.sh` includes the object rebuild and 67 smoke records.
+The full run checks 588 individual transforms, 136 multiply-accumulates
+and inner products, 34 products and one table record. The portable probe
+is mandatory. The measured AVX2 trace is conditional on CPU support.
+The Lean instruction interpreter runs on every host.
 
 ## Review in five minutes
 
-1. [Read a quoted inverse butterfly](MlKem/Source/Generated.lean) and
-   [follow its refinement](MlKem/Source/Refinement.lean). The original first
-   operand must survive the first write.
-2. [Inspect the stage invariant](MlKem/InPlace.lean). Already processed
-   pairs carry their final values. All later pairs still have their inputs.
-3. [Check the AVX2 midpoint](MlKem/AVX2/Transform.lean). One signed reduction
-   between short and long stages gives strict bounds of 26,632 and 26,640.
-4. [Follow the algebra](docs/proof.md) from the direct evaluation formula to
-   the sign at degree 256.
-5. [Run the independent kernel](scripts/check.sh) and inspect the
-   [axiom allowlist](tests/nanoda.json). CI accepts only `propext`,
-   `Quot.sound` and `Classical.choice` in the exported proofs.
+1. [Follow the synthetic edit](docs/object.md) into `VPMULHW` and
+   [inspect the shift optimization](MlKem/Object/Rules.lean) at the inverse scale.
+2. [Read the access invariant](MlKem/Object/Access.lean) and the
+   [symbolic certificate](MlKem/Object/Certificate.lean). The proof
+   enumerates positions while coefficients remain variables.
+3. [Check the independent evaluation formula](MlKem/Evaluation.lean)
+   and [the sign at degree 256](MlKem/Shift.lean).
+4. [Inspect the Rust correspondence](docs/source.md), [twelve object edits](tests/Object.lean),
+   [ten source edits](tests/source.py) and [trace controls](tests/negative.py).
+5. [Review CI](scripts/check.sh). The audit checks theorem dependencies,
+   `leanchecker` replays the modules, and [Nanoda](https://github.com/ammkrn/nanoda_lib)
+   checks the selected export under a [three-axiom allowlist](tests/nanoda.json).
 
-## Shared Lean tooling
-
-[Roots](MlKem/Roots.lean) and [Routing](MlKem/AVX2/Routing.lean) use
-`crypto_table` for finite public index identities. [Lane](MlKem/Machine/Lane.lean)
-and [Barrett](MlKem/Machine/Barrett.lean) use `word_exact` and `word_bounds`
-for signed arithmetic. [Source.Refinement](MlKem/Source/Refinement.lean)
-uses the generic encoded-fold lemma and `word_exact` to justify reading a
-zero-extended unsigned input as a signed operand. [Dot](MlKem/Dot.lean)
-uses `Sequence.fold_rel` to relate a pair of residues to a complete
-polynomial. The CI proof audit uses `#crypto_audit`.
-
-[lean-crypto-automation](https://github.com/shencebebetterme/lean-crypto-automation)
-is pinned as a [local Lake dependency](vendor/lean-crypto-automation/UPSTREAM).
-This keeps CI independent of cross-repository credentials. The check script
-verifies the SHA-256 manifest before building. Regenerate the snapshot with
-the upstream `scripts/vendor.py` and review the diff when upgrading.
+[Lean Crypto Automation](https://github.com/shencebebetterme/lean-crypto-automation)
+supplies the symbolic evaluator, checked cache, word bounds and finite-table
+tactics. A [pinned snapshot](vendor/lean-crypto-automation/UPSTREAM) keeps
+verification independent of cross-repository credentials. The mathematical
+specification follows [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final).

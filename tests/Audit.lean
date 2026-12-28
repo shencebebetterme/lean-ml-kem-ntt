@@ -23,3 +23,7 @@ import MlKem
 #print axioms MlKem.Source.Simd.forwardTrace_agree
 #print axioms MlKem.Source.Simd.inverseTrace_difference
 #print axioms MlKem.Source.Simd.inverseMidpoint_rep
+#print axioms MlKem.Object.core_correct
+#print axioms MlKem.Object.product_correct
+#print axioms MlKem.Object.dot_correct
+#print axioms MlKem.Object.Access.safe_at

@@ -71,6 +71,8 @@ private def transform (label : String) (inv avx2 capture : Bool) (args : List St
   let intrinsic := if inv then MlKem.Source.Simd.inverse (load p) else MlKem.Source.Simd.forward (load p)
   expect (label ++ " Rust quotations") (unsigned source) answer
   expect (label ++ " AVX2 quotations") (unsigned intrinsic) answer
+  let decoded := if inv then MlKem.Object.inverse (load p) else MlKem.Object.forward (load p)
+  expect (label ++ " decoded core") (unsigned decoded) answer
   let spec := if inv then intt p else direct p
   expect (label ++ " machine") (unsigned word) answer
   expect (label ++ " spec") (unsigned (load spec)) answer
@@ -108,6 +110,8 @@ private def mac (label : String) (k : Nat) (args : List String) : IO Unit := do
   expect (label ++ " schoolbook dot") (unsigned (load (dotSpec pairs))) dot
   expect (label ++ " portable dot") (unsigned (Source.dot operands)) dot
   expect (label ++ " AVX2 dot") (unsigned (Source.Simd.dot operands)) dot
+  let decoded := Source.dotWith MlKem.Object.forward MlKem.Object.inverse operands
+  expect (label ++ " decoded dot") (unsigned decoded) dot
 
 private def convolution (label : String) (args : List String) : IO Unit := do
   let [x,y,answer] := args | throw (IO.userError "bad product record")
@@ -118,6 +122,9 @@ private def convolution (label : String) (args : List String) : IO Unit := do
   let source := MlKem.Source.inverse (MlKem.Source.multiply
     (MlKem.Source.forward (load a)) (MlKem.Source.forward (load b)))
   expect (label ++ " Rust quotations") (unsigned source) answer
+  let decoded := MlKem.Object.inverse (Source.multiply
+    (MlKem.Object.forward (load a)) (MlKem.Object.forward (load b)))
+  expect (label ++ " decoded product") (unsigned decoded) answer
   expect (label ++ " schoolbook") (unsigned (load (schoolbook a b))) answer
 
 private def expected (all : Bool) : List String :=

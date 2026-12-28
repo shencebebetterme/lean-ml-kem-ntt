@@ -5,7 +5,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -18,7 +18,7 @@ jobs:
           tar xzf elan.tar.gz
           ./elan-init -y --default-toolchain none --no-modify-path
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-      - name: Check proofs, source quotations and all Rust stage traces
+      - name: Verify both AVX2 object cores, proofs and Rust traces
         run: scripts/check.sh --all
       - name: Check viewer layout and all displayed butterfly identities
         run: node --test tests/trace.mjs

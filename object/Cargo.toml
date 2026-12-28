@@ -1,0 +1,12 @@
+[package]
+name = "ntt-release"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ml-kem = "=0.3.8"
+module-lattice = "=0.2.7"
+
+[profile.release]
+codegen-units = 1

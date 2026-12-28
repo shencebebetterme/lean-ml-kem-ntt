@@ -11,8 +11,15 @@ esac
 lake build MlKem +CryptoAutomation.Audit +CryptoAutomation.Negative
 lake env lean -DwarningAsError=true tests/Smoke.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
-lake env leanchecker MlKem
-lake env leanexport MlKem -- \
+# Keep the independent module replay inside the memory budget of a small runner.
+LEAN_NUM_THREADS=1 lake env leanchecker MlKem
+python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json \
+    MlKem.Object.Witness.first_change MlKem.Object.Witness.unit_differences MlKem.Object.Witness.selected_word \
+    MlKem.Object.Access.safe_at MlKem.Object.Access.read_origin \
+    MlKem.Object.decoded MlKem.Object.write_counts MlKem.Object.checked \
+    MlKem.Object.shift_scale MlKem.Object.add_negative MlKem.Object.core_correct \
+    MlKem.Object.forward_eq MlKem.Object.inverse_eq MlKem.Object.forward_direct \
+    MlKem.Object.inverse_correct MlKem.Object.product_correct MlKem.Object.dot_correct \
     MlKem.Stage.loop_eq_layer MlKem.ntt_eq_direct MlKem.product_correct \
     MlKem.Machine.forward_inverse MlKem.Machine.inverse_forward \
     MlKem.Machine.lazy_bound MlKem.Machine.accumulate_correct \
@@ -25,12 +32,16 @@ lake env leanexport MlKem -- \
     MlKem.AVX2.schedule_slot MlKem.AVX2.layout_inverse \
     MlKem.Source.Simd.forwardTrace_agree MlKem.Source.Simd.forwardTrace_coefficient \
     MlKem.Source.Simd.inverseTrace_difference MlKem.Source.Simd.inverseTrace_coefficient \
-    MlKem.Source.Simd.inverseMidpoint_rep MlKem.Source.Simd.product_correct |
-    lake env nanoda_bin tests/nanoda.json
+    MlKem.Source.Simd.inverseMidpoint_rep MlKem.Source.Simd.product_correct
 
+lake env lean -DwarningAsError=true --run tests/Object.lean
 if [[ ${1:-} == --lean ]]; then exit 0; fi
+cargo fmt --manifest-path object/Cargo.toml --check
+python3 scripts/object_code.py --check
 python3 scripts/extract.py --check
 if [[ ${1:-} == --all ]]; then
+    lake build witness
+    python3 scripts/figure.py --check
     python3 tests/source.py --proof-tests
 else
     python3 tests/source.py

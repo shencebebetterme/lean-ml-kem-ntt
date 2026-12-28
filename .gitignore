@@ -2,3 +2,4 @@
 /interop/target/
 /.build/
 __pycache__/
+/object/target/

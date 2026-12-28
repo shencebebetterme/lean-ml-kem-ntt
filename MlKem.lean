@@ -21,3 +21,6 @@ import MlKem.AVX2.Correspondence
 import MlKem.Source.Refinement
 import MlKem.Source.Trace
 import MlKem.Dot
+import MlKem.Object.Refinement
+import MlKem.Object.Witness
+import MlKem.Object.Access
