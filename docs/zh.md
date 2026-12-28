@@ -42,6 +42,13 @@ AVX2 版各有一条端到端定理。
 ABI、拷贝、调用分派、链接、编译器正确性、计时和完整 KEM 不在证明内。
 [区间与构建说明](object.md)给出了逐项对应。
 
+**只核对代码哈希够吗？** 有个[反向测试](../tests/elf.py)把一处常量引用移到下一个
+合法的半字地址。指令字节完全相同，实际取到的值却变了。
+[第二套 Rust 读取器](../audit/src/main.rs)直接打开原始归档，按函数符号独立反汇编，
+对照 [Lean 导出的值](../tests/Rows.lean)，把差异定位在正变换的 `+0x2c`。
+它检查 7 个跳转目标、83 处重定位、2,371 个被引用的 16 位字，重复引用分别计数。
+两套读取器共用编译产物和区间选择，提取过程本身仍在内核证明之外。
+
 建议从 [Source.Refinement](../MlKem/Source/Refinement.lean) 里的
 `product_correct` 和 `Simd.product_correct` 读起。等式左边执行定长字
 运算，右边的 [schoolbook_coeff](../MlKem/Product.lean) 给出独立定义。

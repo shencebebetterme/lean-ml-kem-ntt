@@ -46,7 +46,7 @@ def command(*args, **kwargs):
     return subprocess.check_output(args, cwd=ROOT, env={**os.environ, "LC_ALL": "C"}, **kwargs)
 
 
-def build():
+def archive():
     """A separate lockfile with registry dependencies. No probe or path patch."""
     rustc = command("rustc", "-vV").decode()
     require(f"commit-hash: {RUSTC}\n" in rustc, "wrong Rust toolchain for object replay")
@@ -62,22 +62,30 @@ def build():
              if m["reason"] == "compiler-artifact" and m["target"]["name"] == "ml_kem"
              for p in m["filenames"] if p.endswith(".rlib")]
     require(len(paths) == 1, "expected one ml_kem rlib")
-    members = [s for s in command("ar", "t", paths[0]).decode().splitlines() if s.endswith(".o")]
+    return paths[0]
+
+
+def member(rlib):
+    members = [s for s in command("ar", "t", rlib).decode().splitlines() if s.endswith(".o")]
     require(len(members) == 1, "expected one code generation unit")
-    return command("ar", "p", paths[0], members[0])
+    return command("ar", "p", rlib, members[0])
 
 
 class ObjectFile:
     """ELF64 little-endian relocatable x86-64 objects produced by the pinned compiler."""
 
     def __init__(self, data):
-        require(data[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<HH", data, 16) == (1, 62),
+        require(len(data) >= 64 and data[:6] == b"\x7fELF\x02\x01" and struct.unpack_from("<HH", data, 16) == (1, 62),
                 "expected an ELF64 x86-64 relocatable")
         start, = struct.unpack_from("<Q", data, 40)
         size, count, names = struct.unpack_from("<HHH", data, 58)
-        require(size == 64 and 0 < names < count, "unsupported section layout")
+        require(size == 64 and 0 < names < count and start + size*count <= len(data),
+                "unsupported section layout")
         self.headers = [struct.unpack_from("<IIQQQQIIQQ", data, start + i * size)
                         for i in range(count)]
+        require(all(h[1] == 8 or h[4] + h[5] <= len(data) for h in self.headers),
+                "truncated ELF section")
+        require(self.headers[names][1] == 3, "expected a section name string table")
         self.parts = [data[h[4]:h[4] + h[5]] for h in self.headers]
         strings = self.parts[names]
         self.names = [strings[h[0]:].split(b"\0", 1)[0].decode() for h in self.headers]
@@ -87,6 +95,9 @@ class ObjectFile:
         indices = [i for i, name in enumerate(self.names)
                    if re.fullmatch(re.escape(prefix) + r"17h[0-9a-f]{16}E", name)]
         require(len(indices) == 1, f"missing or ambiguous Rust symbol for {function}")
+        h = self.headers[indices[0]]
+        # PROGBITS, allocated, executable, not writable or compressed.
+        require(h[1] == 1 and h[2] & 0x807 == 6, "unexpected text flags or type")
         return indices[0]
 
     def relocations(self, index):
@@ -94,9 +105,15 @@ class ObjectFile:
         blocks = [i for i, h in enumerate(self.headers) if h[1] == 4 and h[7] == index]
         require(len(blocks) == 1, "expected one relocation section")
         block = blocks[0]
-        symtab = self.parts[self.headers[block][6]]
+        link = self.headers[block][6]
+        require(self.headers[block][9] == 24 and len(self.parts[block]) % 24 == 0 and
+                link < len(self.headers) and self.headers[link][1] == 2 and
+                self.headers[link][9] == 24, "unexpected RELA or symbol table layout")
+        symtab = self.parts[link]
         result = {}
         for offset, info, addend in struct.iter_unpack("<QQq", self.parts[block]):
+            require(offset < len(self.parts[index]) and 24 * ((info >> 32) + 1) <= len(symtab),
+                    "out-of-range relocation or symbol")
             _, _, _, part, start, _ = struct.unpack_from("<IBBHQQ", symtab, 24 * (info >> 32))
             require(offset not in result, "multiple relocations at one position")
             # PC32 uses the address of the displacement. RIP advances four more bytes.
@@ -105,8 +122,12 @@ class ObjectFile:
 
     def words(self, relocation, count):
         ty, section, start = relocation
-        require(ty == 2 and self.names[section].startswith(".rodata") and start >= 0,
-                "expected PC32 read-only data")
+        require(ty == 2 and 0 < section < len(self.headers) and
+                self.names[section].startswith(".rodata"), "expected PC32 read-only data")
+        h = self.headers[section]
+        require(h[1] == 1 and h[2] & 0x807 == 2, "unexpected constant flags or type")
+        require(count > 0 and 0 <= start and start + 2*count <= h[5],
+                "constant extends past section")
         return struct.unpack_from(f"<{count}H", self.parts[section], start)
 
 
@@ -179,7 +200,7 @@ def parts(rows):
 
 
 def collect():
-    data = build()
+    data = member(archive())
     obj = ObjectFile(data)
     with tempfile.TemporaryDirectory(dir=BUILD) as directory:
         path = Path(directory) / "kernels.o"

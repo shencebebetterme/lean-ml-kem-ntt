@@ -1,0 +1,9 @@
+[package]
+name = "ntt-object-audit"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+iced-x86 = { version = "=1.21.0", default-features = false, features = ["std", "decoder", "instr_info"] }
+object = { version = "=0.37.3", default-features = false, features = ["std", "read_core", "archive", "elf", "unaligned"] }

@@ -121,6 +121,7 @@ edited word program.
 
 ```sh
 python3 scripts/object_code.py --check
+python3 tests/elf.py
 lake build MlKem.Object.Separation MlKem.Object.Access
 lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
@@ -149,6 +150,39 @@ CI compares the [transform bytes](../MlKem/Object/Generated.lean) and
 only. Symbol hashes, paths and unrelated sections can vary. The proof is
 specific to the compiled intervals and associated data. A compiler upgrade
 requires review and a fresh check.
+
+## Would a matching text hash catch a different constant?
+
+A relocation can point to the next in-bounds word while leaving the
+instruction bytes unchanged. One [regression test](../tests/elf.py) does
+exactly this in a data-only copy of the archive. The reader reports
+`forward +0x2c referenced words differ`. Another moves an instruction
+boundary while preserving the concatenated bytes.
+
+Two implementations check the correspondence in opposite directions.
+
+* The Python collector above uses GNU tools to recover the five intervals,
+  verifies the ELF permissions and emits Lean declarations.
+* [Lean](../tests/Rows.lean) exports the actual values of those declarations.
+  [A Rust reader](../audit/src/main.rs) opens the Cargo archive with
+  `object`, finds the function symbols and decodes each complete function
+  with `iced-x86`. It derives displacement locations and operand widths from
+  the decoded instructions. For the eight `LEA` table bases it uses the
+  explicit 512- or 256-byte span consumed by the corresponding loop.
+  The reader resolves every relocation from its symbol, addend and distance
+  to the next instruction. It compares each instruction and each referenced
+  word, rejecting missing, duplicate or extra evidence.
+
+The independent reader checks **1,363 instructions**, **7 in-region
+branches**, **83 relocations** and **2,371 halfword references**. Repeated
+references count again. Ten controls cover the two cases above, a table
+edit, dropped data, omitted or extra rows, writable constants, an incorrect
+relocation type, an overlong range and a misplaced displacement. The test
+never executes the changed files.
+
+Both implementations use the same pinned build and interval choices.
+This comparison tests the extraction boundary. The kernel accepts the
+literal rows as input, and the Rust reader does not prove ISA semantics.
 
 ## Inside the two transform cores
 

@@ -46,6 +46,9 @@ lake env lean -DwarningAsError=true --run tests/ProductObject.lean
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path object/Cargo.toml --check
 python3 scripts/object_code.py --check
+cargo fmt --manifest-path audit/Cargo.toml --check
+cargo clippy --locked --manifest-path audit/Cargo.toml -- -D warnings
+python3 tests/elf.py
 python3 scripts/extract.py --check
 if [[ ${1:-} == --all ]]; then
     lake build witness

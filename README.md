@@ -47,6 +47,7 @@ four polynomial pairs with a single inverse. The limit comes from a
 | Evidence | What a reviewer can check |
 |---|---|
 | [8,044 bytes in 1,363 static instructions](docs/object.md) | Five symbol-relative intervals from an uninstrumented `ml-kem 0.3.8` build, with resolved read-only data. CI regenerates them from the original crates. |
+| [83 constant references](audit/src/main.rs) | A second reader decodes the archive with `iced-x86`. It checks the Lean rows, all seven branch destinations and 2,371 referenced words. |
 | [512 transform outputs](MlKem/Object/Certificate.lean) | All seven layers in each direction, for arbitrary 16-bit input words and arbitrary scratch values. [The access check](MlKem/Object/Access.lean) also visits reads in dead writes. |
 | [384 prepared words](MlKem/Object/Prepare.lean) | Byte shuffles separate even and odd coefficients. The output theorem checks every position in all three streams. |
 | [One update for any number of terms](MlKem/Object/Mac.lean) | A loop invariant connects the decoded dword operations to the source model bit for bit. [The reduction proof](MlKem/Object/MacWords.lean) explains a compiler-generated multiply by 4,076,929,024. |
@@ -87,6 +88,7 @@ and GNU binutils. The repository pins Lean 4.35.0 and Rust 1.94.0.
 lake exe witness                # the one-word experiment
 scripts/check.sh --lean         # proofs, access checks, controls and two kernel replays
 python3 scripts/object_code.py --check  # rebuild the unmodified crate and compare bytes and data
+python3 tests/elf.py            # independent Rust reader and ten negative controls
 scripts/check.sh --all          # all proofs, source edits, object rebuild and Rust comparisons
 node --test tests/trace.mjs     # check the offline explorer with Node 20+
 ```
@@ -109,7 +111,8 @@ The Lean instruction interpreter runs on every host.
    and [the sign at degree 256](MlKem/Shift.lean).
 4. [Inspect the Rust correspondence](docs/source.md), [twelve transform edits](tests/Object.lean),
    [sixteen product edits](tests/ProductObject.lean),
-   [ten source edits](tests/source.py) and [trace controls](tests/negative.py).
+   [ten source edits](tests/source.py), [ten extraction controls](tests/elf.py)
+   and [trace controls](tests/negative.py).
 5. [Review CI](scripts/check.sh). The audit checks theorem dependencies,
    `leanchecker` replays the modules, and [Nanoda](https://github.com/ammkrn/nanoda_lib)
    checks the [export](vendor/lean-crypto-automation/scripts/replay.py) under a [three-axiom allowlist](tests/nanoda.json).
