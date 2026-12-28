@@ -27,3 +27,4 @@ import MlKem.Object.Access
 import MlKem.Object.Separation
 import MlKem.Object.Window
 import MlKem.PublicKey
+import MlKem.Object.Key

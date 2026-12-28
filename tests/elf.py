@@ -15,8 +15,9 @@ MANIFEST = ROOT / "audit" / "Cargo.toml"
 CHECKER = MANIFEST.parent / "target" / "debug" / "ntt-object-audit"
 
 
-def verify(path, rows, failure=None):
-    result = subprocess.run([CHECKER, path], text=True, capture_output=True, input=rows, timeout=30)
+def verify(path, rows, failure=None, *, linked=False):
+    argv = [CHECKER, "--linked", path] if linked else [CHECKER, path]
+    result = subprocess.run(argv, text=True, capture_output=True, input=rows, timeout=30)
     if failure is None:
         if result.returncode:
             raise RuntimeError(f"Rust ELF check failed: {result.stderr}")
@@ -41,16 +42,21 @@ def rela(obj, name, pc):
     return obj.headers[block][4] + entry*24
 
 
-def main():
+def prepare(linked=False):
     rlib = collector.archive()
     subprocess.run(["cargo", "build", "--locked", "--manifest-path", MANIFEST,
                     "--target-dir", CHECKER.parents[1]], cwd=ROOT, check=True)
     subprocess.run(["lake", "build", "MlKem.Object.Generated", "MlKem.Object.ProductData",
-                    "MlKem.Object.AdditionData"],
+                    "MlKem.Object.AdditionData", "MlKem.Object.EncoderCode"],
                    check=True, cwd=ROOT)
     rows = subprocess.check_output(
-        ["lake", "env", "lean", "-DwarningAsError=true", "--run", "tests/Rows.lean"],
-        cwd=ROOT, text=True)
+        ["lake", "env", "lean", "-DwarningAsError=true", "--run", "tests/Rows.lean"]
+        + (["--linked"] if linked else []), cwd=ROOT, text=True)
+    return rlib, rows
+
+
+def main():
+    rlib, rows = prepare()
     verify(rlib, rows)
 
     # Keep the concatenated text identical while moving an instruction boundary.

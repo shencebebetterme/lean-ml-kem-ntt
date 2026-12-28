@@ -43,3 +43,8 @@ import MlKem
 #print axioms MlKem.PublicKey.rowAt_correct
 #print axioms MlKem.PublicKey.key_correct
 #print axioms MlKem.PublicKey.key_length
+#print axioms MlKem.Object.Encoder.packet_eq
+#print axioms MlKem.Object.Encoder.loop_eq
+#print axioms MlKem.Object.Encoder.execute_eq
+#print axioms MlKem.Object.Encoder.serialize_eq
+#print axioms MlKem.Object.Encoder.publicBytes_correct

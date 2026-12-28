@@ -64,7 +64,9 @@ def main():
         report = subprocess.check_output(
             [CHECKER, "--viewer"], text=True, input="\n".join(portable) + "\n", timeout=60
         )
-        check_capture(json.loads(report), DATA.read_text())
+        if check_capture(json.loads(report), DATA.read_text()):
+            raise RuntimeError("portable-only simulation reported fresh SIMD measurements")
+        print("Simulated portable-only host. Replayed saved AVX2 values against Lean.")
         # No measured SIMD lanes are present here. A changed model must still fail.
         altered = json.loads(report)
         altered["records"][0]["avx2Lean"][0][0] += 1

@@ -38,9 +38,9 @@ def check_capture(data, text):
                 raise ValueError("inconsistent capture mode")
             if previous.pop("avx2Rust") != current["avx2Lean"]:
                 raise ValueError(f"saved SIMD mismatch for {current['label']}")
-        print("AVX2 unavailable. Replayed historical hardware values against Lean.")
     if render(data) != render(saved):
         raise ValueError("viewer data differs from the checked records")
+    return fresh
 
 
 def main():
@@ -52,7 +52,10 @@ def main():
     if len(records) != 8 or len({r["label"] for r in records}) != len(records):
         raise ValueError("unexpected viewer case manifest")
     if args.check:
-        check_capture(data, DATA.read_text())
+        if check_capture(data, DATA.read_text()):
+            print("Viewer verified fresh AVX2 hardware values.")
+        else:
+            print("AVX2 unavailable. Replayed saved hardware values against Lean.")
         print("Viewer matched 8 public traces across both directions and all seven stages.")
     else:
         if any(row["avx2Rust"] is None for row in records):

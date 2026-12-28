@@ -22,6 +22,12 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
     MlKem.PublicKey.encode_eq MlKem.PublicKey.encode_length MlKem.PublicKey.operands_eq \
     MlKem.PublicKey.row_correct MlKem.PublicKey.rowAt_correct \
     MlKem.PublicKey.key_correct MlKem.PublicKey.key_length \
+    MlKem.Object.Encoder.decoded MlKem.Object.Encoder.decodedTail \
+    MlKem.Object.Encoder.packet_eq MlKem.Object.Encoder.chunk_eq \
+    MlKem.Object.Encoder.loop_eq MlKem.Object.Encoder.execute_eq \
+    MlKem.Object.Encoder.separated MlKem.Object.Encoder.image_byte MlKem.Object.Encoder.reads \
+    MlKem.Object.Encoder.suffix_eq MlKem.Object.Encoder.serialize_eq \
+    MlKem.Object.Encoder.publicBytes_correct \
     MlKem.Object.Prepare.scanned MlKem.Object.Prepare.correct \
     MlKem.Object.Mac.scanned MlKem.Object.Mac.scaled MlKem.Object.Mac.reduction \
     MlKem.Object.Mac.step_inv MlKem.Object.Mac.fold_inv MlKem.Object.Mac.correct \
@@ -53,6 +59,7 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
 lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
 lake env lean -DwarningAsError=true --run tests/Addition.lean
+lake env lean -DwarningAsError=true --run tests/Encoder.lean
 lake env lean -DwarningAsError=true --run tests/Window.lean
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path object/Cargo.toml --check
@@ -61,6 +68,8 @@ python3 scripts/object_code.py --check
 cargo fmt --manifest-path audit/Cargo.toml --check
 cargo clippy --locked --manifest-path audit/Cargo.toml -- -D warnings
 python3 tests/elf.py
+python3 tests/linked.py
+client=$(sha256sum .build/object/x86_64-unknown-linux-gnu/release/public)
 python3 scripts/extract.py --check
 if [[ ${1:-} == --all ]]; then
     python3 scripts/keys.py --all
@@ -72,6 +81,7 @@ else
     python3 tests/source.py
 fi
 python3 tests/key_controls.py
+printf '%s\n' "$client" | sha256sum --check
 python3 scripts/prepare.py
 lake build compare
 cargo fmt --manifest-path interop/Cargo.toml --check

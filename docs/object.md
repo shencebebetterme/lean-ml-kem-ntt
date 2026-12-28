@@ -1,4 +1,4 @@
-# Six compiled intervals across two results
+# Six arithmetic intervals in the Rust archive
 
 [Object.product_correct](../MlKem/Object/Refinement.lean) uses a different
 left-hand side from the [source proof](../MlKem/Source/Refinement.lean).
@@ -26,6 +26,11 @@ of a region, with `k` term pairs in the accumulator. [The transform counts](../M
 and [the other product counts](../MlKem/Object/Refinement.lean) are checked by Lean.
 The static total counts each interval once, even when the product calls it
 more than once.
+
+The [linked executable check](public-key.md#inside-the-linked-client)
+rechecks five arithmetic intervals together with the nine packing loops
+and three suffix copies in the public API client. Its counts overlap with
+the archive totals above.
 
 The [public key](public-key.md) uses the addition interval in place of the
 inverse transform. [Its decoder](../MlKem/Object/Addition.lean) accepts

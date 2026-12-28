@@ -52,6 +52,76 @@ theorem key_correct (x : Inputs k) (hk : k ≤ 4) :
 theorem key_length (x : Inputs k) : (key x).length = 384 * k + 32
 ```
 
+## Inside the linked client
+
+The client calls RustCrypto's public API. Its release executable contains
+three specializations of `EncryptionKey::to_bytes`. The compiler emits one
+loop per row, followed later by two loads and stores of the suffix.
+[EncoderCode.lean](../MlKem/Object/EncoderCode.lean) describes both observed
+register allocations, the initial address computation, alignment instructions,
+shifts, stores, loop counter and conditional branch. The Lean decoder accepts
+a plan only when the reconstructed instructions match the entire interval.
+
+| Rank | Function size | Start of each row interval | Suffix copy | Row data offset | ρ offset |
+|---|---:|---|---|---:|---:|
+| 2 | 495 | `0x2c`, `0xfa` | `0x1bf` | 2,048 | 3,072 |
+| 3 | 671 | `0x2c`, `0xea`, `0x1b3` | `0x26f` | 0 | 6,144 |
+| 4 | 879 | `0x2c`, `0xfa`, `0x1c3`, `0x283` | `0x33f` | 8,192 | 10,240 |
+
+Code offsets are relative to the start of each function. The last two
+columns are data offsets from R14 in the pinned build. Each row is 512
+bytes. The nonuniform placement matters, especially at rank 3. These
+observations do not define a Rust ABI.
+
+[The execution proof](../MlKem/Object/Encoder.lean) accounts for an
+optimization. A pair of zero-extended 16-bit words becomes a 16-bit store
+of the low part of `(y << 12) | x` and a byte store of `y >> 4`. The upper
+byte does not depend on x. `packet_eq` proves equality to the u128 model
+even for arbitrary 16-bit words. `loop_eq` then follows all 64 iterations,
+each consuming eight bytes and producing six. A loop that runs out of
+fuel returns `none`. The theorem proves success and exact output.
+
+[Key.lean](../MlKem/Object/Key.lean) places the computed rows and ρ at
+the observed offsets with arbitrary bytes elsewhere, proves every word
+read, and combines the loops and suffix copy.
+
+```lean
+theorem publicBytes_correct (x : Inputs k) (rest : Region) (hk : 2 ≤ k) (h : k ≤ 4) :
+    (publicBytes x rest).map (List.map BitVec.toNat) = some (spec x)
+```
+
+[The reader](../audit/src/linked.rs) finds the three monomorphizations
+by symbol and size. It decodes from each function's first instruction
+and compares the selected rows to [Lean's export](../tests/Rows.lean).
+For each RIP-relative reference, it reads the bytes at the target in
+the file-backed read-only load segment. Only the four displacement bytes
+are normalized before comparing to the archive model. The resolved
+constant words must match exactly.
+
+| Intervals in the linked executable | Bytes | Static instructions |
+|---|---:|---:|
+| Five arithmetic intervals shared with the [archive](object.md) | 6,248 | 1,020 |
+| Nine row loops, including LEA and padding | 815 | 197 |
+| Three suffix copies | 90 | 12 |
+| Total | **7,153** | **1,229** |
+
+The reader checks 15 conditional branch destinations, 47 PC-relative
+references and 1,337 referenced 16-bit words. CI checks the executable's
+digest again after running the public comparisons. These counts are static.
+A match does not establish that runtime dispatch chose a particular backend.
+
+```sh
+python3 tests/linked.py             # build and inspect the linked release client
+lake build MlKem.Object.Key
+lake env lean --run tests/Encoder.lean
+```
+
+[Seven ELF controls](../tests/linked.py) include redirecting a broadcast
+to a second legal constant, changing a row base, moving a suffix load and
+changing the final back edge. The temporary files are never executed.
+[Lean controls](../tests/Encoder.lean) distinguish a malformed back edge
+from a wrong shift that changes just the last byte of each group of six.
+
 ## What is tested?
 
 The [NIST ACVP snapshot](https://github.com/usnistgov/ACVP-Server/tree/3adf0837732eab0f801b387692b2db2166687208/gen-val/json-files/ML-KEM-keyGen-FIPS203)
@@ -74,7 +144,8 @@ regenerates the [three small fixtures](../tests/keys.json) in memory.
    with SHAKE256 and the two centered binomial parameters.
 3. [Lean](../Keys.lean) checks all lengths and ranges. It executes each
    row both as a list and at byte addresses starting at index 3.
-   It compares every public byte to its slower coefficient specification.
+   It compares every public byte to its slower coefficient specification
+   and to the model running the linked packing intervals.
 4. The harness compares each of the two outputs to the published `ek`.
    Missing, repeated or reordered records fail. A mismatch reports the case
    and byte, including the row and coefficient pair when applicable.
@@ -93,8 +164,12 @@ above each allowed range.
 
 ## Limits
 
-The proof starts after sampling. Matrix assembly, calls between regions
-and the u128 encoder are modeled by hand. The seed expansion, hash
-functions and sampling receive interoperability coverage. The tests
-ignore `dk`. The work makes no certification, full KeyGen, timing or
-protocol security claim. Only published test vectors belong in these CLIs.
+The proof starts after sampling. It assumes the instruction semantics,
+ELF correspondence and the caller's populated input struct. The packing
+loops use nonnegative offsets within disjoint, accessible buffers,
+with the output index zero at entry. The u128 model is handwritten and
+serves as a proved intermediate specification. Row assembly, inter-region
+copies, call boundaries, loader behavior and backend selection remain
+outside the proof. The tests cover hashing and sampling through the public
+result and ignore `dk`. The work makes no certification, full KeyGen,
+timing or protocol security claim. Use only published test vectors here.

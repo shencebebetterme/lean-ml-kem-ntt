@@ -1,4 +1,4 @@
-import MlKem.PublicKey
+import MlKem.Object.Key
 
 /-!
 Read sampled public test cases, with no expected answers in the input.
@@ -38,6 +38,9 @@ private def check {k : Nat} (x : Inputs k) : IO (List Nat) := do
       throw (IO.userError s!"byte-addressed iteration differs at row {i.val}")
   let result := (key x).map BitVec.toNat
   unless result == spec x do throw (IO.userError "coefficient specification differs")
+  let linked := Object.Encoder.publicBytes x (fun _ => 165)
+  unless linked.map (List.map BitVec.toNat) == some result do
+    throw (IO.userError "linked encoder differs")
   return result
 
 def main : IO Unit := do

@@ -1,7 +1,10 @@
 #![forbid(unsafe_code)]
 //! Read the locked rlib without GNU tools or the Python ELF parser. Decode
 //! whole functions from their symbols before comparing the interval rows
-//! emitted from the compiled Lean declarations in tests/Rows.lean.
+//! emitted from the compiled Lean declarations in tests/Rows.lean. The
+//! linked check resolves the actual RIP displacements in the public client.
+
+mod linked;
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic, Register};
 use object::{
@@ -126,6 +129,14 @@ fn resolve<'a>(
         .ok_or("constant extends past section".into())
 }
 
+fn literal_width(region: &Region, ins: &Instruction) -> usize {
+    if ins.mnemonic() == Mnemonic::Lea {
+        region.table_bytes
+    } else {
+        ins.memory_size().size()
+    }
+}
+
 fn literal<'a>(
     file: &object::File<'a>,
     region: &Region,
@@ -145,12 +156,12 @@ fn literal<'a>(
     }
     let field = ins.ip() as usize + offsets.displacement_offset();
     let rel = relocs.remove(&field).ok_or("missing PC32 relocation")?;
-    let width = if ins.mnemonic() == Mnemonic::Lea {
-        region.table_bytes
-    } else {
-        ins.memory_size().size()
-    };
-    resolve(file, rel, ins.len() - offsets.displacement_offset(), width)
+    resolve(
+        file,
+        rel,
+        ins.len() - offsets.displacement_offset(),
+        literal_width(region, ins),
+    )
 }
 
 fn check_row(row: &str, name: &str, code: &[u8], data: &[u8]) -> Result<()> {
@@ -186,9 +197,12 @@ fn verify(
     region: &Region,
     rows: &mut std::str::Lines<'_>,
     stats: &mut Stats,
+    function_size: Option<u64>,
 ) -> Result<()> {
+    let linked = file.kind() != ObjectKind::Relocatable;
     let mut symbols = file.symbols().filter(|s| {
         s.kind() == SymbolKind::Text
+            && function_size.is_none_or(|size| s.size() == size)
             && s.name()
                 .is_ok_and(|name| matches_symbol(name, region.prefix))
     });
@@ -215,7 +229,11 @@ fn verify(
         }
     }
     stats.relocations += relocs.len();
-    let mut decoder = Decoder::new(64, body, DecoderOptions::NONE);
+    let base = if linked { symbol.address() } else { 0 };
+    if linked && linked::mapped(file, base, body.len(), true)? != body {
+        return Err("text section differs from mapped bytes".into());
+    }
+    let mut decoder = Decoder::with_ip(64, body, base, DecoderOptions::NONE);
     let mut starts = BTreeSet::new();
     let mut jumps = Vec::new();
     let mut covered = 0;
@@ -235,15 +253,38 @@ fn verify(
         starts.insert(pc);
         match ins.flow_control() {
             FlowControl::Next => {}
-            FlowControl::ConditionalBranch => jumps.push(ins.near_branch_target() as usize),
+            FlowControl::ConditionalBranch => jumps.push(
+                ins.near_branch_target()
+                    .checked_sub(base)
+                    .ok_or("branch before function")? as usize,
+            ),
             _ => return Err("unexpected control transfer inside interval".into()),
         }
-        let data = literal(file, region, &decoder, &ins, &mut relocs)
-            .map_err(|e| format!("+{pc:#x} {e}"))?;
+        let mut code = body[pc..end].to_vec();
+        let data = if linked && ins.is_ip_rel_memory_operand() {
+            // Compare every byte except the actual 4-byte linker patch.
+            // Its target must supply exactly the same ordered words.
+            let offsets = decoder.get_constant_offsets(&ins);
+            let width = literal_width(region, &ins);
+            if ins.memory_base() != Register::RIP
+                || offsets.displacement_size() != 4
+                || width == 0
+                || !width.is_multiple_of(2)
+            {
+                return Err("unsupported linked reference".into());
+            }
+            let start = offsets.displacement_offset();
+            code[start..start + 4].fill(0);
+            stats.relocations += 1;
+            linked::mapped(file, ins.ip_rel_memory_address(), width, false)
+        } else {
+            literal(file, region, &decoder, &ins, &mut relocs)
+        }
+        .map_err(|e| format!("+{pc:#x} {e}"))?;
         check_row(
             rows.next().ok_or("missing Lean row")?,
             region.name,
-            &body[pc..end],
+            &code,
             data,
         )
         .map_err(|e| format!("+{pc:#x} {e}"))?;
@@ -263,32 +304,55 @@ fn verify(
 
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
-    let path = args.next().ok_or("expected the path to a locked rlib")?;
+    let first = args.next().ok_or("expected an rlib or --linked PATH")?;
+    let linked = first == "--linked";
+    let path = if linked {
+        args.next().ok_or("expected executable")?
+    } else {
+        first
+    };
     if args.next().is_some() {
         return Err("unexpected argument".into());
     }
     let raw = fs::read(path)?;
-    let file = object::File::parse(object_bytes(&raw)?)?;
+    let bytes: &[u8] = if linked { &raw } else { object_bytes(&raw)? };
+    let file = object::File::parse(bytes)?;
+    let expected_kind = if linked {
+        matches!(file.kind(), ObjectKind::Dynamic | ObjectKind::Executable)
+    } else {
+        file.kind() == ObjectKind::Relocatable
+    };
     if file.format() != BinaryFormat::Elf
-        || file.kind() != ObjectKind::Relocatable
+        || !expected_kind
         || !file.is_little_endian()
         || !file.is_64()
         || file.architecture() != Architecture::X86_64
     {
-        return Err("expected ELF64 x86-64 relocatable object".into());
+        return Err("unexpected ELF format for this mode".into());
     }
     let mut input = String::new();
     io::stdin().read_to_string(&mut input)?;
     let mut rows = input.lines();
     let mut stats = Stats::default();
     for region in &REGIONS {
-        verify(&file, region, &mut rows, &mut stats).map_err(|e| format!("{} {e}", region.name))?;
+        if linked && region.name == "inverse" {
+            continue;
+        }
+        verify(&file, region, &mut rows, &mut stats, None)
+            .map_err(|e| format!("{} {e}", region.name))?;
+    }
+    if linked {
+        for (size, region) in linked::encoders() {
+            verify(&file, &region, &mut rows, &mut stats, Some(size))
+                .map_err(|e| format!("{} {size} {e}", region.name))?;
+        }
     }
     if rows.next().is_some() {
         return Err("trailing Lean row".into());
     }
+    let mode = if linked { "executable" } else { "archive" };
     println!(
-        "Rust ELF cross-check matched {} instructions, {} branches, {} relocations and {} referenced words.",
+        "Rust ELF {mode} matched {} instructions, {} branches, {} PC-relative references and {} referenced words.",
         stats.instructions, stats.branches, stats.relocations, stats.words
     );
     Ok(())
