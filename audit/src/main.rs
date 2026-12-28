@@ -4,6 +4,7 @@
 //! emitted from the compiled Lean declarations in tests/Rows.lean. The
 //! linked check resolves the actual RIP displacements in the public client.
 
+mod calls;
 mod linked;
 
 use iced_x86::{Decoder, DecoderOptions, FlowControl, Instruction, Mnemonic, Register};
@@ -179,7 +180,12 @@ fn check_row(row: &str, name: &str, code: &[u8], data: &[u8]) -> Result<()> {
         .collect::<Vec<_>>()
         .join(",");
     if fields.next() != Some(&words) || fields.next().is_some() {
-        return Err("referenced words differ".into());
+        return Err(if name.ends_with(".entry") || name.ends_with(".exit") {
+            "call target differs"
+        } else {
+            "referenced words differ"
+        }
+        .into());
     }
     Ok(())
 }
@@ -187,6 +193,8 @@ fn check_row(row: &str, name: &str, code: &[u8], data: &[u8]) -> Result<()> {
 #[derive(Default)]
 struct Stats {
     instructions: usize,
+    bytes: usize,
+    calls: usize,
     relocations: usize,
     words: usize,
     branches: usize,
@@ -228,7 +236,6 @@ fn verify(
             }
         }
     }
-    stats.relocations += relocs.len();
     let base = if linked { symbol.address() } else { 0 };
     if linked && linked::mapped(file, base, body.len(), true)? != body {
         return Err("text section differs from mapped bytes".into());
@@ -251,8 +258,11 @@ fn verify(
             return Err("partial instruction or gap in region".into());
         }
         starts.insert(pc);
+        let is_call = calls::is_wrapper(region) && ins.flow_control() == FlowControl::IndirectCall;
         match ins.flow_control() {
             FlowControl::Next => {}
+            FlowControl::IndirectCall if is_call => {}
+            FlowControl::Return if region.name.ends_with(".exit") && end == body.len() => {}
             FlowControl::ConditionalBranch => jumps.push(
                 ins.near_branch_target()
                     .checked_sub(base)
@@ -261,7 +271,26 @@ fn verify(
             _ => return Err("unexpected control transfer inside interval".into()),
         }
         let mut code = body[pc..end].to_vec();
-        let data = if linked && ins.is_ip_rel_memory_operand() {
+        let data = if is_call {
+            let offsets = decoder.get_constant_offsets(&ins);
+            if code.len() != 6
+                || code[..2] != [0xff, 0x15]
+                || ins.memory_base() != Register::RIP
+                || offsets.displacement_offset() != 2
+                || offsets.displacement_size() != 4
+            {
+                return Err(format!("+{pc:#x} unsupported call encoding").into());
+            }
+            if linked {
+                code[2..].fill(0);
+                calls::linked_target(file, ins.ip_rel_memory_address())
+            } else {
+                let reloc = relocs
+                    .remove(&(pc + 2))
+                    .ok_or_else(|| format!("+{pc:#x} missing call relocation"))?;
+                calls::archive_target(file, reloc)
+            }
+        } else if linked && ins.is_ip_rel_memory_operand() {
             // Compare every byte except the actual 4-byte linker patch.
             // Its target must supply exactly the same ordered words.
             let offsets = decoder.get_constant_offsets(&ins);
@@ -275,7 +304,6 @@ fn verify(
             }
             let start = offsets.displacement_offset();
             code[start..start + 4].fill(0);
-            stats.relocations += 1;
             linked::mapped(file, ins.ip_rel_memory_address(), width, false)
         } else {
             literal(file, region, &decoder, &ins, &mut relocs)
@@ -290,7 +318,13 @@ fn verify(
         .map_err(|e| format!("+{pc:#x} {e}"))?;
         covered += ins.len();
         stats.instructions += 1;
-        stats.words += data.len() / 2;
+        stats.bytes += ins.len();
+        if is_call {
+            stats.calls += 1;
+        } else if !data.is_empty() {
+            stats.relocations += 1;
+            stats.words += data.len() / 2;
+        }
     }
     if !relocs.is_empty() || covered != region.span.len() {
         return Err("unconsumed relocation or incomplete interval".into());
@@ -347,13 +381,22 @@ fn main() -> Result<()> {
                 .map_err(|e| format!("{} {size} {e}", region.name))?;
         }
     }
+    for (size, region) in calls::wrappers(linked) {
+        verify(&file, &region, &mut rows, &mut stats, Some(size))
+            .map_err(|e| format!("{} {e}", region.name))?;
+    }
     if rows.next().is_some() {
         return Err("trailing Lean row".into());
     }
     let mode = if linked { "executable" } else { "archive" };
     println!(
-        "Rust ELF {mode} matched {} instructions, {} branches, {} PC-relative references and {} referenced words.",
-        stats.instructions, stats.branches, stats.relocations, stats.words
+        "Rust ELF {mode} matched {} bytes, {} instructions, {} conditional branches, {} calls, {} data references and {} referenced words.",
+        stats.bytes,
+        stats.instructions,
+        stats.branches,
+        stats.calls,
+        stats.relocations,
+        stats.words
     );
     Ok(())
 }

@@ -71,8 +71,12 @@ private def transform (label : String) (inv avx2 capture : Bool) (args : List St
   let intrinsic := if inv then MlKem.Source.Simd.inverse (load p) else MlKem.Source.Simd.forward (load p)
   expect (label ++ " Rust quotations") (unsigned source) answer
   expect (label ++ " AVX2 quotations") (unsigned intrinsic) answer
-  let decoded := if inv then MlKem.Object.inverse (load p) else MlKem.Object.forward (load p)
-  expect (label ++ " decoded core") (unsigned decoded) answer
+  let caller : MlKem.Object.Frame.Caller :=
+    ⟨⟨32760,1025,2049⟩, fun _ => 19, ⟨fun _ => 1, fun _ => 2, fun _ => 3⟩⟩
+  let scratch : MlKem.Object.Frame.Scratch := ⟨fun _ _ => 33, fun _ _ => 52, fun _ => 89⟩
+  let some decoded := MlKem.Object.Frame.invoke inv caller scratch (load p)
+    | throw (IO.userError s!"{label} decoded wrapper failed")
+  expect (label ++ " decoded wrapper") (unsigned decoded) answer
   let spec := if inv then intt p else direct p
   expect (label ++ " machine") (unsigned word) answer
   expect (label ++ " spec") (unsigned (load spec)) answer

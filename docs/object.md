@@ -1,4 +1,4 @@
-# Six arithmetic intervals in the Rust archive
+# The arithmetic and transform calls in the Rust archive
 
 [Object.product_correct](../MlKem/Object/Refinement.lean) uses a different
 left-hand side from the [source proof](../MlKem/Source/Refinement.lean).
@@ -14,10 +14,13 @@ on the right remains the same [signed schoolbook convolution](../MlKem/Product.l
 | `accumulate::accumulate_avx2` | `[0x7, 0x2e2)` | 731 | 107 | 33 + 256k + 226 |
 | **Product subtotal** | | **8,044** | **1,363** | |
 | `module_lattice::montgomery::add` | `[0xb, 0x3e8)` | 989 | 161 | 161 |
-| **Static total** | | **9,033** | **1,524** | |
+| **Six arithmetic intervals** | | **9,033** | **1,524** | |
+| [Transform and sign entry and exit code](calls.md) | six adjacent intervals | 190 | 52 | |
+| **Static total** | | **9,223** | **1,576** | |
 
-The two transform intervals begin after the input copy. Both stop before the output
-copy and the call that normalizes signs. The vector arithmetic includes
+The two transform cores begin after the input copy. Both stop before the output
+copy and the call that normalizes signs. [The wrapper proof](calls.md) checks
+those transfers and the return using a local call contract. The vector arithmetic includes
 all seven layers in each direction, the intermediate inverse reduction,
 the final forward reduction and the inverse scale. Loop counters and
 address setup contribute to the static counts. Each loop executes its
@@ -28,8 +31,8 @@ The static total counts each interval once, even when the product calls it
 more than once.
 
 The [linked executable check](public-key.md#inside-the-linked-client)
-rechecks five arithmetic intervals together with the nine packing loops
-and three suffix copies in the public API client. Its counts overlap with
+rechecks five arithmetic intervals, the forward and sign wrappers, nine packing
+loops and three suffix copies in the public API client. Its counts overlap with
 the archive totals above.
 
 The [public key](public-key.md) uses the addition interval in place of the
@@ -239,14 +242,16 @@ Two implementations check the correspondence in opposite directions.
   to the next instruction. It compares each instruction and each referenced
   word, rejecting missing, duplicate or extra evidence.
 
-The independent reader checks **1,524 instructions**, **7 in-region
-branches**, **84 relocations** and **2,379 halfword references**. Repeated
-references count again. Ten controls cover the two cases above, a table
-edit, dropped data, omitted or extra rows, writable constants, an incorrect
-relocation type, an overlong range and a misplaced displacement. The test
-never executes the changed files.
+The Rust reader also checks the [six extra entry and exit intervals](calls.md).
+Together these contain **1,576 instructions**, **7 conditional branches**,
+**6 calls**, **84 data relocations** and **2,379 halfword references**.
+Repeated references count again. Twelve controls cover the two cases above,
+a table edit, dropped data, omitted or extra rows, writable constants, an
+incorrect relocation type, an overlong range, a misplaced displacement,
+a different call target and a changed call addend. The test never executes
+the changed files.
 
-Both implementations use the same pinned build and interval choices.
+Both readers use the same pinned build and arithmetic interval choices.
 This comparison tests the extraction boundary. The kernel accepts the
 literal rows as input, and the Rust reader does not prove ISA semantics.
 
@@ -288,22 +293,23 @@ as a reference. This project supplies its own restricted semantics.
 * The Rust installation, Cargo build, object and interval selection, GNU
   tools, relocation resolution and conversion to Lean literals are outside
   the kernel. The data and code are reproducible from pinned sources.
-* The model assumes an aligned, allocated, disjoint frame, correctly bound
-  read-only constants and a completed 512-byte input copy. The model
-  uses vector slots for stack arithmetic, with a separate byte-level view
-  for the two iterator inputs. It does not prove the ABI, general memory
-  safety, instruction feasibility on a given processor or the complete
-  semantics of x86-64.
-* Entry, exit, calls, dispatch, linking and generated instructions outside
-  these intervals remain unchecked at the object level. Buffer transfers
-  between regions use Lean vectors. For preparation, the saved pointers
+* The core assumes an aligned, allocated, disjoint frame, correctly bound
+  read-only constants and a completed 512-byte input copy. [Frame.correct](calls.md)
+  derives alignment and the input transfer under caller and external `memcpy`
+  contracts. Stack arithmetic uses vector slots, with byte views for the
+  transform boundary and the iterator. The models omit general memory
+  safety, CPU availability, full ABI and x86-64 semantics.
+* Calls outside the transform and sign wrappers, runtime dispatch,
+  the loader and generated code outside these intervals remain unchecked.
+  Buffer transfers between other regions use Lean vectors. For preparation, the saved pointers
   refer to the input and output and R15 starts at zero after the memset.
   For accumulation the caller provides a four-field view of a valid
   iterator over disjoint, allocated slices. The theorem checks address
   arithmetic and input reads given this layout. Descriptor construction,
   the stack and calls are separate from that byte view.
 * [The runtime comparison](../Compare.lean) evaluates the decoded words on
-  every transform, product and dot-product case. The hardware probes are
+  every transform, product and dot-product case. The 588 individual
+  transforms also run through the [caller model](../MlKem/Object/Frame.lean). The hardware probes are
   built separately with instrumentation and may have different code layout.
   Runtime evidence and object theorems have different scopes.
 * [Twelve controls](../tests/Object.lean) cover malformed encodings,

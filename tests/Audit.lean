@@ -48,3 +48,9 @@ import MlKem
 #print axioms MlKem.Object.Encoder.execute_eq
 #print axioms MlKem.Object.Encoder.serialize_eq
 #print axioms MlKem.Object.Encoder.publicBytes_correct
+#print axioms MlKem.Object.Frame.aligned_eq
+#print axioms MlKem.Object.Frame.copies
+#print axioms MlKem.Object.Frame.spill
+#print axioms MlKem.Object.Frame.correct
+#print axioms MlKem.Object.Frame.product_correct
+#print axioms MlKem.Object.Client.publicBytes_correct

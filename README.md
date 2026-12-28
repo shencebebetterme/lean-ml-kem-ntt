@@ -1,7 +1,7 @@
 # ML-KEM NTT · From x86-64 bytes to polynomials in Lean
 
 [![Verification](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Public bytes](docs/public-key.md) · [Proof guide](docs/proof.md) · [Trace explorer](docs/trace/)
+[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Call contract](docs/calls.md) · [Public bytes](docs/public-key.md) · [Proof guide](docs/proof.md) · [Trace explorer](docs/trace/)
 
 **Can an inverse NTT pass every basis test and still be wrong?**
 
@@ -36,7 +36,14 @@ theorem product_correct (a b : Poly) :
 [The left side](MlKem/Object/Refinement.lean) executes five arithmetic
 intervals from a locked build of RustCrypto’s `ml-kem 0.3.8`.
 [The right side](MlKem/Product.lean) uses no transforms or twiddle tables.
-A [second theorem](MlKem/Object/Window.lean) follows 64-bit pointers
+
+**What reaches the caller?** [A separate theorem](MlKem/Object/Frame.lean)
+follows both 512-byte copies, sign correction and return for each transform.
+It proves the destination contents and checks that three saved registers,
+the return address and bytes outside the output and stack are preserved.
+[See the assumptions](docs/calls.md) on buffers and `memcpy`.
+
+[The inner product proof](MlKem/Object/Window.lean) follows 64-bit pointers
 through two byte arrays and proves that one inverse recovers a sum of up
 to four products. The limit comes from a [32-bit accumulator bound](MlKem/Machine/Accumulator.lean).
 
@@ -47,10 +54,11 @@ to four products. The limit comes from a [32-bit accumulator bound](MlKem/Machin
 RustCrypto receives the published test seeds. Lean receives independently
 sampled arrays. Neither program receives the expected public bytes.
 
-[The public key theorem](MlKem/Object/Key.lean) starts **after sampling**.
-For ranks 2, 3 and 4, it connects matrix arithmetic, nine compiled packing
-loops and the 32-byte suffix copy to a coefficient specification.
-The proof works for arbitrary inputs of the prescribed types.
+[The public key theorem](MlKem/Object/Client.lean) starts **after sampling**.
+For ranks 2, 3 and 4, the same executable Lean model connects the forward
+calls, byte-addressed matrix products, addition, nine compiled packing loops
+and the 32-byte suffix to a [coefficient specification](MlKem/PublicKey.lean).
+The proof covers arbitrary inputs of the prescribed types.
 
 ```sh
 python3 scripts/keys.py        # one case per parameter set
@@ -61,13 +69,13 @@ python3 scripts/keys.py --all  # all 75, including the three checked-in examples
 
 | Artifact | Static coverage | How to check |
 |---|---|---|
-| [Registry archive](docs/object.md) | **9,033 bytes** · 1,524 instructions | Rebuild six arithmetic intervals. [Two readers](audit/src/main.rs) compare bytes, branch targets and the words behind 84 relocations. |
-| [Linked test executable](docs/public-key.md#inside-the-linked-client) | **7,153 bytes** · 1,229 instructions | Recheck five of those arithmetic intervals after linking, then [check packing and suffix copies](tests/linked.py) in the client used for the ACVP run. |
+| [Registry archive](docs/object.md) | **9,223 bytes** · 1,576 instructions | [Two readers](audit/src/main.rs) check six arithmetic intervals and 84 data references. The Rust reader also checks the surrounding transform code and all six call targets. |
+| [Linked test executable](docs/public-key.md#inside-the-linked-client) | **7,255 bytes** · 1,257 instructions | [Recheck](tests/linked.py) five intervals and three call targets after linking. Inspect the packing loops and suffix copies in the ACVP client. |
 
-The counts overlap. Both checks rely on ELF extraction, restricted
-instruction semantics and [entry conditions](docs/object.md).
-Calls, inter-region copies, dispatch, ABI, timing, hashing, sampling
-and full KEM correctness remain outside the proofs.
+These counts overlap. The proofs assume ELF correspondence, restricted
+instruction semantics and [local memory contracts](docs/calls.md).
+They omit the remaining caller code, libc, dispatch, general ABI behavior,
+timing, hashing, sampling and full KEM correctness.
 
 ## Watch two correct implementations disagree
 
@@ -92,12 +100,12 @@ and GNU binutils. Lean 4.35.0 and Rust 1.94.0 are pinned.
 
 ```sh
 scripts/check.sh --lean        # proofs, controls, leanchecker and Nanoda
-python3 tests/linked.py        # inspect the release executable and seven local edits
+python3 tests/linked.py        # inspect the release executable and nine local edits
 scripts/check.sh --all         # add rebuilds, source edits, ACVP and differential tests
 node --test tests/trace.mjs    # check the offline explorer with Node 20+
 ```
 
-The [759 differential records](Compare.lean) include 588 transforms,
+The [759 differential records](Compare.lean) include 588 transform calls,
 136 multiply-accumulates and inner products, 34 products and a table record.
 Each available backend contributes 1,053,696 intermediate words.
 The portable probe always runs. Live AVX2 traces require CPU support.
@@ -115,7 +123,7 @@ The portable probe always runs. Live AVX2 traces require CPU support.
    [accumulator invariant](MlKem/Object/Mac.lean), [512- and 768-byte
    pointer steps](MlKem/Object/Cursor.lean) and [modular addition](MlKem/Object/Addition.lean).
 4. Try the [source](tests/source.py), [archive](tests/elf.py),
-   [transform](tests/Object.lean), [product](tests/ProductObject.lean),
+   [transform](tests/Object.lean), [call](tests/Frame.lean), [product](tests/ProductObject.lean),
    [iterator](tests/Window.lean), [addition](tests/Addition.lean),
    [packing](tests/Encoder.lean), [key](tests/key_controls.py) and
    [trace](tests/negative.py) controls.

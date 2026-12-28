@@ -13,13 +13,15 @@ regions to the same accumulator used in the source proof. Both statements
 hold for arbitrary word inputs. Interpreting those words as field elements
 requires the bounds below.
 
-A [second result](public-key.md) uses the forward transform,
-accumulator, an extra SSE2 addition region and a two-coefficient
-encoder to reach public bytes from sampled inputs.
+[The transform contract](calls.md) lifts each direction to a caller
+with byte buffers and a stack. [A second result](public-key.md) composes
+forward calls, the byte-addressed accumulator, an SSE2 addition region
+and the linked encoders to reach public bytes from sampled inputs.
 
 ```mermaid
 flowchart TD
-  O["Five compiled arithmetic intervals"] --> A
+  H["Transform call and buffer contract"] --> O["Five compiled arithmetic intervals"]
+  O --> A
   O --> W
   Q["Quoted Rust arithmetic"] --> S["Bit-vector operators"]
   S --> B["Bounds and field residues"]

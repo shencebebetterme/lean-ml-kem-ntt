@@ -28,6 +28,14 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
     MlKem.Object.Encoder.separated MlKem.Object.Encoder.image_byte MlKem.Object.Encoder.reads \
     MlKem.Object.Encoder.suffix_eq MlKem.Object.Encoder.serialize_eq \
     MlKem.Object.Encoder.publicBytes_correct \
+    MlKem.Object.Frame.decoded MlKem.Object.Frame.size_eq MlKem.Object.Frame.fields \
+    MlKem.Object.Frame.mask MlKem.Object.Frame.aligned_eq MlKem.Object.Frame.geometry \
+    MlKem.Object.Frame.copies MlKem.Object.Frame.spill MlKem.Object.Frame.copy_eq \
+    MlKem.Object.Frame.save_slots MlKem.Object.Frame.save_input MlKem.Object.Frame.saved_slot \
+    MlKem.Object.Frame.compute_eq MlKem.Object.Frame.unchanged MlKem.Object.Frame.post \
+    MlKem.Object.Frame.correct MlKem.Object.Frame.invoke_eq MlKem.Object.Frame.product_correct \
+    MlKem.Object.Client.forwards_eq MlKem.Object.Client.rows_eq \
+    MlKem.Object.Client.publicBytes_correct MlKem.Object.Client.fixture_valid \
     MlKem.Object.Prepare.scanned MlKem.Object.Prepare.correct \
     MlKem.Object.Mac.scanned MlKem.Object.Mac.scaled MlKem.Object.Mac.reduction \
     MlKem.Object.Mac.step_inv MlKem.Object.Mac.fold_inv MlKem.Object.Mac.correct \
@@ -60,6 +68,7 @@ lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
 lake env lean -DwarningAsError=true --run tests/Addition.lean
 lake env lean -DwarningAsError=true --run tests/Encoder.lean
+lake env lean -DwarningAsError=true --run tests/Frame.lean
 lake env lean -DwarningAsError=true --run tests/Window.lean
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path object/Cargo.toml --check

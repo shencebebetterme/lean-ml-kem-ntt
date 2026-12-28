@@ -165,7 +165,7 @@ def verify(cases):
     rows = sum(c.k for c in cases)
     count = sum(len(c.ek) for c in cases)
     print(f"ACVP vsId 42 · {len(cases)} encapsulation keys, {rows} rows, {count:,} public bytes")
-    print("RustCrypto, Lean arithmetic, byte-addressed rows, linked packing and coefficient specification agree.")
+    print("RustCrypto and the composed Lean client agree with ACVP and the coefficient specification.")
 
 
 def main():

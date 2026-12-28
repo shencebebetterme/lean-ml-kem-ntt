@@ -52,6 +52,28 @@ theorem key_correct (x : Inputs k) (hk : k ≤ 4) :
 theorem key_length (x : Inputs k) : (key x).length = 384 * k + 32
 ```
 
+## One executable proof through all three memory views
+
+[Client.publicBytes_correct](../MlKem/Object/Client.lean) makes the local
+contracts part of the executable path. It first runs `2k` [transform calls](calls.md)
+on the vectors. Each row then starts from a byte-addressed iterator
+with a chosen starting index. The last step reads all the rows and the
+suffix out of the struct described below. Every step has an explicit
+failure result. The theorem proves success and the exact output bytes.
+
+```lean
+theorem publicBytes_correct (c : Context) (x : Inputs k) (v : Valid c k)
+    (hk : 2 ≤ k) (h : k ≤ 4) :
+    (publicBytes c x).map (List.map BitVec.toNat) = some (spec x)
+```
+
+`Valid` requires a valid forward call site and valid paired slices of
+length `k`. The proof permits arbitrary initial scratch, padding and
+addresses satisfying those conditions. The three memory views are
+independent. Lean supplies the transfers from each call to the iterator
+and from the completed rows into the struct. The ACVP run uses
+`fixture_valid` with unaligned buffers, nonzero scratch and index 3.
+
 ## Inside the linked client
 
 The client calls RustCrypto's public API. Its release executable contains
@@ -93,7 +115,7 @@ theorem publicBytes_correct (x : Inputs k) (rest : Region) (hk : 2 ≤ k) (h : k
 [The reader](../audit/src/linked.rs) finds the three monomorphizations
 by symbol and size. It decodes from each function's first instruction
 and compares the selected rows to [Lean's export](../tests/Rows.lean).
-For each RIP-relative reference, it reads the bytes at the target in
+For each RIP-relative data reference, it reads the bytes at the target in
 the file-backed read-only load segment. Only the four displacement bytes
 are normalized before comparing to the archive model. The resolved
 constant words must match exactly.
@@ -103,10 +125,12 @@ constant words must match exactly.
 | Five arithmetic intervals shared with the [archive](object.md) | 6,248 | 1,020 |
 | Nine row loops, including LEA and padding | 815 | 197 |
 | Three suffix copies | 90 | 12 |
-| Total | **7,153** | **1,229** |
+| [Forward and sign entry and exit code](calls.md) | 102 | 28 |
+| Total | **7,255** | **1,257** |
 
-The reader checks 15 conditional branch destinations, 47 PC-relative
-references and 1,337 referenced 16-bit words. CI checks the executable's
+The reader checks 15 conditional branch destinations, three indirect call
+targets, 47 PC-relative data references and 1,337 referenced 16-bit
+words. CI checks the executable's
 digest again after running the public comparisons. These counts are static.
 A match does not establish that runtime dispatch chose a particular backend.
 
@@ -116,9 +140,10 @@ lake build MlKem.Object.Key
 lake env lean --run tests/Encoder.lean
 ```
 
-[Seven ELF controls](../tests/linked.py) include redirecting a broadcast
-to a second legal constant, changing a row base, moving a suffix load and
-changing the final back edge. The temporary files are never executed.
+[Nine ELF controls](../tests/linked.py) include redirecting a broadcast
+to a second legal constant, switching the first call target, shortening
+a copy, changing a row base, moving a suffix load and changing the final
+back edge. The temporary files are never executed.
 [Lean controls](../tests/Encoder.lean) distinguish a malformed back edge
 from a wrong shift that changes just the last byte of each group of six.
 
@@ -144,8 +169,8 @@ regenerates the [three small fixtures](../tests/keys.json) in memory.
    with SHAKE256 and the two centered binomial parameters.
 3. [Lean](../Keys.lean) checks all lengths and ranges. It executes each
    row both as a list and at byte addresses starting at index 3.
-   It compares every public byte to its slower coefficient specification
-   and to the model running the linked packing intervals.
+   It emits bytes from the composed client after comparing to its slower
+   coefficient specification and the separate packing and arithmetic models.
 4. The harness compares each of the two outputs to the published `ek`.
    Missing, repeated or reordered records fail. A mismatch reports the case
    and byte, including the row and coefficient pair when applicable.
@@ -168,8 +193,9 @@ The proof starts after sampling. It assumes the instruction semantics,
 ELF correspondence and the caller's populated input struct. The packing
 loops use nonnegative offsets within disjoint, accessible buffers,
 with the output index zero at entry. The u128 model is handwritten and
-serves as a proved intermediate specification. Row assembly, inter-region
-copies, call boundaries, loader behavior and backend selection remain
-outside the proof. The tests cover hashing and sampling through the public
+serves as a proved intermediate specification. The compiled client glue,
+copies outside the [transform contract](calls.md), loader behavior and
+backend selection remain outside the proof. The tests cover hashing
+and sampling through the public
 result and ignore `dk`. The work makes no certification, full KeyGen,
 timing or protocol security claim. Use only published test vectors here.

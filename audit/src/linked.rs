@@ -10,10 +10,28 @@ pub(super) fn mapped<'a>(
     width: usize,
     text: bool,
 ) -> Result<&'a [u8]> {
+    segment(
+        file,
+        address,
+        width,
+        elf::PF_R | if text { elf::PF_X } else { 0 },
+    )
+}
+
+pub(super) fn check_slot(file: &object::File<'_>, address: u64) -> Result<()> {
+    segment(file, address, 8, elf::PF_R | elf::PF_W)?;
+    Ok(())
+}
+
+fn segment<'a>(
+    file: &object::File<'a>,
+    address: u64,
+    width: usize,
+    expected: u32,
+) -> Result<&'a [u8]> {
     let mut data = None;
     for segment in file.segments() {
         if let Some(bytes) = segment.data_range(address, width as u64)? {
-            let expected = elf::PF_R | if text { elf::PF_X } else { 0 };
             if segment.flags() != (SegmentFlags::Elf { p_flags: expected }) {
                 return Err("unexpected segment permissions".into());
             }

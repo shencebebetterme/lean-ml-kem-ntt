@@ -1,4 +1,4 @@
-import MlKem.Object.Key
+import MlKem.Object.Client
 
 /-!
 Read sampled public test cases, with no expected answers in the input.
@@ -31,17 +31,21 @@ private def parse (k : Nat) (seed : String) (fields : List String) : IO (Inputs 
 private def check {k : Nat} (x : Inputs k) : IO (List Nat) := do
   let sh := transform x.s
   let eh := transform x.e
-  let extra : Object.Window.Surroundings := ⟨fun _ => 83, fun _ => 123, fun _ _ => 49⟩
+  let c := Object.Client.fixture
   for i in List.finRange k do
-    let actual := rowAt ⟨4096,16384⟩ 3 extra x.matrix[i.val] sh eh[i.val]
+    let actual := rowAt c.bases c.first c.surroundings x.matrix[i.val] sh eh[i.val]
     unless actual == some (row x.matrix[i.val] sh eh[i.val]) do
       throw (IO.userError s!"byte-addressed iteration differs at row {i.val}")
   let result := (key x).map BitVec.toNat
   unless result == spec x do throw (IO.userError "coefficient specification differs")
-  let linked := Object.Encoder.publicBytes x (fun _ => 165)
+  let linked := Object.Encoder.publicBytes x c.padding
   unless linked.map (List.map BitVec.toNat) == some result do
     throw (IO.userError "linked encoder differs")
-  return result
+  let some output := Object.Client.publicBytes c x
+    | throw (IO.userError "composed client did not return")
+  let bytes := output.map BitVec.toNat
+  unless bytes == result do throw (IO.userError "composed client differs")
+  return bytes
 
 def main : IO Unit := do
   let stdin ← IO.getStdin

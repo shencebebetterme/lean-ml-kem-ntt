@@ -47,7 +47,7 @@ def prepare(linked=False):
     subprocess.run(["cargo", "build", "--locked", "--manifest-path", MANIFEST,
                     "--target-dir", CHECKER.parents[1]], cwd=ROOT, check=True)
     subprocess.run(["lake", "build", "MlKem.Object.Generated", "MlKem.Object.ProductData",
-                    "MlKem.Object.AdditionData", "MlKem.Object.EncoderCode"],
+                    "MlKem.Object.AdditionData", "MlKem.Object.EncoderCode", "MlKem.Object.FrameCode"],
                    check=True, cwd=ROOT)
     rows = subprocess.check_output(
         ["lake", "env", "lean", "-DwarningAsError=true", "--run", "tests/Rows.lean"]
@@ -113,6 +113,14 @@ def main():
         addend, = struct.unpack_from("<q", raw, pos)
         reject(patch(raw, pos, "<q", addend + 2), "forward +0x2c referenced words differ")
         reject(patch(raw, ref, "<Q", 0x2B), "inverse +0x27 missing PC32 relocation")
+
+        # Same code, different destination. Substitute the well-formed
+        # canonicalize binding for the input memcpy and keep the addend.
+        info, = struct.unpack_from("<Q", raw, rela(obj, "forward", 0x953) + 8)
+        reject(patch(raw, rela(obj, "forward", 0x1F) + 8, "<Q", info),
+               "forward.entry +0x1d call target differs")
+        reject(patch(raw, rela(obj, "inverse", 0xB20) + 16, "<q", -3),
+               "inverse.exit +0xb1e expected GOTPCREL call with addend -4")
 
 
 if __name__ == "__main__":

@@ -54,6 +54,12 @@ def main():
         reject(patch(raw, offset+0x31, "<i", second+0x42-0x35), first+"referenced words differ")
         reject(patch(raw, word, "B", raw[word] ^ 1), first+"referenced words differ")
         reject(patch(raw, flag_pos, "<I", flags | 2), first+"unexpected segment permissions")
+        # Reuse a different valid call slot, then change only a copy length.
+        sign_disp, = struct.unpack_from("<i", raw, offset+0x953)
+        reject(patch(raw, offset+0x1F, "<i", sign_disp+0x957-0x23),
+               "forward.entry +0x1d call target differs")
+        reject(patch(raw, offset+0x93B, "<I", 511),
+               "forward.exit +0x93a instruction bytes or boundary differ")
         # Row base, shift count, rho displacement, final loop back edge.
         for place, label in [(k2+0x30, "encode 495 +0x2c"), (k2+0x4c, "encode 495 +0x4a"),
                              (k3+0x274, "rho 671 +0x26f"), (k4+0x2d9, "encode 879 +0x2d8")]:
