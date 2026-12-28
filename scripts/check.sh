@@ -15,6 +15,7 @@ lake env lean -DwarningAsError=true tests/Audit.lean
 LEAN_NUM_THREADS=1 lake env leanchecker MlKem
 python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json \
     MlKem.Object.Witness.first_change MlKem.Object.Witness.unit_differences MlKem.Object.Witness.selected_word \
+    MlKem.Object.Witness.edit_core MlKem.Object.Witness.units MlKem.Object.Witness.separates \
     MlKem.Object.Canonical.scanned MlKem.Object.Canonical.correct \
     MlKem.Object.Prepare.scanned MlKem.Object.Prepare.correct \
     MlKem.Object.Mac.scanned MlKem.Object.Mac.scaled MlKem.Object.Mac.reduction \

@@ -93,20 +93,35 @@ finds the first nonnegative operand that distinguishes them.
 | 1 | 1,628 | 1,629 | 0 and 0 |
 | 161 | 262,108 | 262,269 | 3 and 4 |
 
-The threshold is $4 \times 65536 = 262144$. The [executable experiment](../Witness.lean)
-compares both complete output vectors for every unit input, then sets
-only coordinate 2 to 161. The changed indices are $2,6,10,\ldots,254$.
-The symbolic comparison independently returns the same set. Failure to
-name a symbolic output alone could also mean the matching rules are
-incomplete. The concrete difference establishes that this edit changes
-the computation. A basis argument for two linear maps would require
-linearity of the edited word program as well.
+The threshold is $4 \times 65536 = 262144$. This explains the first
+different multiply. To find out whether the difference survives the
+remaining rounds, Lean checks a second proof.
+
+* [`edit_core`](../MlKem/Object/Edited.lean) decodes the modified image.
+  Its symbolic rules give a new meaning to just one cell in the first
+  layer. All subsequent layers use that modified state. A fresh certificate
+  checks every output of this program for arbitrary inputs and scratch.
+* [`units`](../MlKem/Object/Edited.lean) proves equality of the entire
+  two output vectors on each unit input. The local high-half equality above
+  makes the first-layer substitution a no-op on those inputs.
+* [`separates`](../MlKem/Object/Separation.lean) proves that for $161X^2$,
+  output 2 moves from 1617 to 1591 and **exactly** the indices
+  $2,6,10,\ldots,254$ change. The theorem refers to both decoded programs.
+  To limit reduction cost, `sample_eq` first proves that a 16-by-16
+  cache preserves all reads. The kernel evaluates the concrete statement.
+
+The [executable experiment](../Witness.lean) separately obtains those 64
+indices by trying the original certificate on the edited program. A
+missing symbolic match alone could mean that the rules are incomplete.
+Here the checked output difference settles that question. Extending a
+basis argument to all inputs would also require proving linearity of the
+edited word program.
 
 ## Reproduce the object
 
 ```sh
 python3 scripts/object_code.py --check
-lake build MlKem.Object.Refinement MlKem.Object.Access
+lake build MlKem.Object.Separation MlKem.Object.Access
 lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
 lake exe witness

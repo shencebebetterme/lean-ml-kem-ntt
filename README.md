@@ -4,9 +4,12 @@
 [中文导读](docs/zh.md) · [Main theorem](MlKem/Object/Refinement.lean) · [Object code](docs/object.md) · [Trace explorer](docs/trace/) · [Proof guide](docs/proof.md)
 
 **Can an inverse NTT pass every basis test and still be wrong?**
-Here is a one-word experiment with RustCrypto's inverse NTT. The original
-passes the proof. A deliberately edited copy passes all 256 unit inputs
-and fails on a vector with just one nonzero coefficient.
+
+Change one word in a copy of RustCrypto’s inverse table. Lean proves that
+[all 256 unit inputs still agree](MlKem/Object/Edited.lean).
+Set just one coefficient to 161 and Lean proves
+[exactly 64 outputs change](MlKem/Object/Separation.lean).
+The original program satisfies the polynomial product theorem below.
 
 [![Changing the inverse table word 1628 to 1629 in a test copy changes 64 outputs on 161 times X squared. Output 2 goes from 1617 to 1591.](docs/witness.svg)](docs/object.md)
 
@@ -15,10 +18,10 @@ lake exe witness
 ```
 
 With [elan](https://github.com/leanprover/elan), this runs the
-[experiment](Witness.lean) on the checked-in bytes. No Rust build or AVX2
-CPU is needed. [Lean proves why 161 works](MlKem/Object/Witness.lean).
-It is the first nonnegative operand that changes the signed high product
-for those two table words. The edit is synthetic and local to the demo.
+[experiment](Witness.lean) on the checked-in bytes without a Rust build
+or an AVX2 CPU. The edit is synthetic and local to the demo.
+[Why 161?](MlKem/Object/Witness.lean) It is the first nonnegative operand
+that changes the signed high product for these two table words.
 
 ## The result
 

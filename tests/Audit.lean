@@ -31,3 +31,6 @@ import MlKem
 #print axioms MlKem.Object.Prepare.correct
 #print axioms MlKem.Object.Mac.reduction
 #print axioms MlKem.Object.Mac.correct
+#print axioms MlKem.Object.Witness.edit_core
+#print axioms MlKem.Object.Witness.units
+#print axioms MlKem.Object.Witness.separates
