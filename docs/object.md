@@ -48,9 +48,9 @@ components on the decoded data.
 3. [Decode the accumulator](../MlKem/Object/MacDecode.lean) at dword
    granularity. The fixed scalar bytes establish the two inner strides,
    branch destinations and byte strides 512 and 768 for successive terms.
-   The projection of the caller's iterator onto the supplied list is an
-   assumption. Its current index starts at zero. A zeroed register and
-   two 128-dword arrays form [the loop invariant](../MlKem/Object/Mac.lean).
+   [The iterator proof](../MlKem/Object/Window.lean) connects reads from
+   a byte-addressed slice to a list of pairs. A zeroed register and two
+   128-dword arrays form [the loop invariant](../MlKem/Object/Mac.lean).
    The left pair is split with a blend and a logical shift. The three
    prepared streams use signed extension. [The update certificate](../MlKem/Object/MacCertificate.lean)
    checks both outputs at each of 128 positions with the accumulator symbolic.
@@ -73,6 +73,51 @@ in each region. It also checks each of the accumulator's three segments,
 using the inputs described by their boundaries. Constant propagation of
 the shuffle mask and the zero idiom for VPXOR occur in the decoder.
 The read checker sees the resulting lane operations.
+
+## Why test a second product?
+
+Move the left pointer by 514 bytes instead of 512. Nothing changes for
+one term because the increment follows the load. With a second term the
+same edit changes the result. [The test](../tests/Window.lean) also checks a
+770-byte right stride, a shifted base, an incorrect starting field, an
+early exit, the empty range and unaligned slices near the address limit.
+
+[`Window.dot_correct`](../MlKem/Object/Window.lean) runs the decoded
+multiply-accumulator against byte arrays. Its result is an `Option`.
+The theorem proves that the loop exits **and** its result is precisely
+`some (load (dotSpec ps))`. The proof works in three steps.
+
+1. [Build the two slices](../MlKem/Object/Bytes.lean) from arbitrary input
+   words, using the decoded preparation program for the right side. Their
+   active byte intervals may appear in either order. They must be disjoint,
+   with their one-past addresses representable in 64 bits. A little-endian
+   read at each legal offset recovers the intended 16-bit value, regardless
+   of the bytes outside the slices.
+2. [Reconstruct the cursor](../MlKem/Object/Cursor.lean) from the checked
+   scalar pattern. The iterator provides 64-bit values at offsets 0 and 16
+   for the two base pointers, and at 32 and 40 for the current and end
+   indices. For index $i$, `RDX` is the left base plus $512i$. The setup
+   for `RSI` adds $(i+2i)2^8+512$ to the right base. Four memory operands
+   supply each dword lane $j<128$.
+
+   | Address | Input |
+   |---|---|
+   | `RDX + 4j` | Two consecutive 16-bit words |
+   | `RSI + 2j − 512` | Prepared even word |
+   | `RSI + 2j − 256` | Prepared odd word |
+   | `RSI + 2j` | Prepared odd word multiplied by the factor |
+
+3. [Execute the outer loop](../MlKem/Object/Window.lean). The initial
+   unsigned comparison skips the body for an empty range. Each iteration
+   uses the old pointers, then advances by 512 and 768 and tests the updated
+   index. Induction shows that the instruction interpreter with these
+   memory reads produces the **same whole register file** as the list
+   fold and never exhausts its step budget. This part holds for any valid
+   slice length. The four-term bound enters with the field interpretation.
+
+The [runtime comparison](../Compare.lean) repeats all 136 MAC and dot cases
+with a start index of three and nonzero scratch, header padding and
+out-of-slice bytes. It checks both outputs separately against Rust.
 
 ## A counterexample to relying on basis tests
 
@@ -125,6 +170,8 @@ python3 tests/elf.py
 lake build MlKem.Object.Separation MlKem.Object.Access
 lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
+lake build MlKem.Object.Window
+lake env lean -DwarningAsError=true --run tests/Window.lean
 lake exe witness
 ```
 
@@ -224,16 +271,18 @@ as a reference. This project supplies its own restricted semantics.
   the kernel. The data and code are reproducible from pinned sources.
 * The model assumes an aligned, allocated, disjoint frame, correctly bound
   read-only constants and a completed 512-byte input copy. The model
-  operates on vector slots. It does not prove the ABI, general memory
+  uses vector slots for stack arithmetic, with a separate byte-level view
+  for the two iterator inputs. It does not prove the ABI, general memory
   safety, instruction feasibility on a given processor or the complete
   semantics of x86-64.
 * Entry, exit, calls, dispatch, linking and generated instructions outside
   these intervals remain unchecked at the object level. Buffer transfers
   between regions use Lean vectors. For preparation, the saved pointers
   refer to the input and output and R15 starts at zero after the memset.
-  For accumulation, the iterator exposes disjoint streams in the supplied
-  order. Index arithmetic assumes valid, non-wrapping addresses.
-  The object claim is a composition of the five arithmetic intervals.
+  For accumulation the caller provides a four-field view of a valid
+  iterator over disjoint, allocated slices. The theorem checks address
+  arithmetic and input reads given this layout. Descriptor construction,
+  the stack and calls are separate from that byte view.
 * [The runtime comparison](../Compare.lean) evaluates the decoded words on
   every transform, product and dot-product case. The hardware probes are
   built separately with instrumentation and may have different code layout.

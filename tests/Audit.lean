@@ -34,3 +34,7 @@ import MlKem
 #print axioms MlKem.Object.Witness.edit_core
 #print axioms MlKem.Object.Witness.units
 #print axioms MlKem.Object.Witness.separates
+#print axioms MlKem.Object.Window.source_eq
+#print axioms MlKem.Object.Window.loop_eq
+#print axioms MlKem.Object.Window.accumulate_eq
+#print axioms MlKem.Object.Window.dot_correct

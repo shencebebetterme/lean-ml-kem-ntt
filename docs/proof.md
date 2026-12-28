@@ -85,6 +85,13 @@ of eight products permits four pairs. After finishing those accumulators
 we can cancel just one inverse against `ntt_dot`. For example, four
 copies of $X^{255}X$ give the constant $-4$, represented by 3325.
 
+There are two ways to run the object-level inner product.
+[`Object.dot_correct`](../MlKem/Object/Refinement.lean) uses a list of
+pairs. [`Window.dot_correct`](../MlKem/Object/Window.lean) reads two byte
+arrays via 64-bit pointers. Its loop proof establishes equality to the list
+fold for a valid slice starting at any index, even with arbitrary unused
+header words and arbitrary bytes outside the active arrays.
+
 ## 4. Justify executable words and indices
 
 [`Rep k a x`](../MlKem/Machine/Butterfly.lean) combines a strict magnitude

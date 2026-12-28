@@ -40,8 +40,9 @@ Follow the [executable left-hand side](MlKem/Object/Refinement.lean) into
 **five compiled arithmetic regions** of a locked RustCrypto build. Lean
 decodes the instruction bytes and constants for both transforms, sign
 correction, right-operand preparation and multiply-accumulation.
-The [dot product theorem](MlKem/Object/Refinement.lean) also covers up to
-four polynomial pairs with a single inverse. The limit comes from a
+The [dot product theorem](MlKem/Object/Window.lean) follows 64-bit
+pointers through two byte arrays. For any valid starting index, one
+inverse recovers the sum of up to four products. The limit comes from a
 [32-bit accumulator bound](MlKem/Machine/Accumulator.lean).
 
 | Evidence | What a reviewer can check |
@@ -51,12 +52,13 @@ four polynomial pairs with a single inverse. The limit comes from a
 | [512 transform outputs](MlKem/Object/Certificate.lean) | All seven layers in each direction, for arbitrary 16-bit input words and arbitrary scratch values. [The access check](MlKem/Object/Access.lean) also visits reads in dead writes. |
 | [384 prepared words](MlKem/Object/Prepare.lean) | Byte shuffles separate even and odd coefficients. The output theorem checks every position in all three streams. |
 | [One update for any number of terms](MlKem/Object/Mac.lean) | A loop invariant connects the decoded dword operations to the source model bit for bit. [The reduction proof](MlKem/Object/MacWords.lean) explains a compiler-generated multiply by 4,076,929,024. |
+| [512 and 768 bytes per term](MlKem/Object/Cursor.lean) | The two pointers advance at different rates. A [stride edit](tests/Window.lean) passes a single product and changes the second term. |
 | [759 differential records](Compare.lean) | Two Rust backends, [source quotations](MlKem/Source/Refinement.lean), the decoded pipeline and independent references. Each available backend contributes 1,053,696 intermediate words. |
 
 **Proof boundary.** The theorems cover functional correctness of the
 decoded arithmetic under [explicit entry conditions](docs/object.md).
 They assume the ELF collector, the restricted instruction semantics,
-separate buffers and a normalized iterator. Calls, copies, linking,
+disjoint buffers and a valid iterator header. Calls, copies, linking,
 dispatch, timing and the rest of the KEM are outside the claim.
 
 ## Watch two correct implementations disagree
@@ -110,7 +112,7 @@ The Lean instruction interpreter runs on every host.
 3. [Check the independent evaluation formula](MlKem/Evaluation.lean)
    and [the sign at degree 256](MlKem/Shift.lean).
 4. [Inspect the Rust correspondence](docs/source.md), [twelve transform edits](tests/Object.lean),
-   [sixteen product edits](tests/ProductObject.lean),
+   [sixteen product edits](tests/ProductObject.lean), [eight iterator checks](tests/Window.lean),
    [ten source edits](tests/source.py), [ten extraction controls](tests/elf.py)
    and [trace controls](tests/negative.py).
 5. [Review CI](scripts/check.sh). The audit checks theorem dependencies,

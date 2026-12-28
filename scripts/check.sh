@@ -20,6 +20,10 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
     MlKem.Object.Prepare.scanned MlKem.Object.Prepare.correct \
     MlKem.Object.Mac.scanned MlKem.Object.Mac.scaled MlKem.Object.Mac.reduction \
     MlKem.Object.Mac.step_inv MlKem.Object.Mac.fold_inv MlKem.Object.Mac.correct \
+    MlKem.Object.Window.example_layout MlKem.Object.Window.left_word MlKem.Object.Window.right_word \
+    MlKem.Object.Window.params_eq MlKem.Object.Window.enter_eq MlKem.Object.Window.advance_eq \
+    MlKem.Object.Window.source_eq MlKem.Object.Window.feed_eq MlKem.Object.Window.loop_eq \
+    MlKem.Object.Window.outer_eq MlKem.Object.Window.accumulate_eq MlKem.Object.Window.dot_correct \
     MlKem.Object.transform_eq MlKem.Object.accumulate_eq MlKem.Object.multiply_eq \
     MlKem.Object.arithmetic_counts \
     MlKem.Object.Access.safe_at MlKem.Object.Access.read_origin \
@@ -43,6 +47,7 @@ python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json 
 
 lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
+lake env lean -DwarningAsError=true --run tests/Window.lean
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path object/Cargo.toml --check
 python3 scripts/object_code.py --check

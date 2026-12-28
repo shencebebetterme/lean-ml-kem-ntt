@@ -113,6 +113,17 @@ private def mac (label : String) (k : Nat) (args : List String) : IO Unit := do
   expect (label ++ " decoded MAC") (unsigned (MlKem.Object.accumulate operands)) answer
   let decoded := MlKem.Object.dot operands
   expect (label ++ " decoded dot") (unsigned decoded) dot
+  -- Re-run against byte arrays from a nonzero iterator index. Supply
+  -- nonzero values for unused fields, scratch and out-of-slice bytes.
+  let base : MlKem.Object.Window.Bases := ⟨4096,16384⟩
+  let env : MlKem.Object.Window.Surroundings :=
+    ⟨fun _ => 0xa5, fun _ => 0x2f, fun _ _ => 0xbad⟩
+  let some byAddress := MlKem.Object.Window.accumulate base 3 operands env
+    | throw (IO.userError s!"{label} byte MAC failed to exit")
+  let some byDot := MlKem.Object.Window.dot base 3 operands env
+    | throw (IO.userError s!"{label} byte dot failed to exit")
+  expect (label ++ " byte MAC") (unsigned byAddress) answer
+  expect (label ++ " byte dot") (unsigned byDot) dot
 
 private def convolution (label : String) (args : List String) : IO Unit := do
   let [x,y,answer] := args | throw (IO.userError "bad product record")
