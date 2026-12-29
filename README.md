@@ -65,6 +65,36 @@ python3 scripts/keys.py        # one case per parameter set
 python3 scripts/keys.py --all  # all 75 on the default build
 ```
 
+## Replay the last encoding step
+
+[Three public records](examples) pair the 256-word rows *before* serialization
+with actual RustCrypto output. The [capture](scripts/public_rows.py) obtains
+rows from the Lean arithmetic model without giving it the expected bytes.
+It independently compares the Rust output with the public ACVP preview.
+Run `python3 scripts/keys.py` and `python3 scripts/public_rows.py` to reproduce
+them, or check the archived records offline.
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 scripts/encoding.py examples/encoding2.json --write "$out/Bytes.lean"
+python3 scripts/encoding.py examples/encoding2.json --verify "$out/Bytes.lean"
+python3 scripts/encoding.py examples/changed-tail.json  # exit 1
+```
+
+For ranks 2, 3 and 4 the [packing theorem](MlKem/Object/PackingReplay.lean)
+connects both linked encoder models to the byte specification for any
+padding. Kernel reduction checks the concrete equality (exit 0) or the
+first differing byte and rejection by both encoders (1). Changing the last
+suffix byte of the 800-byte record exposes byte 799. Bad input, proof
+mismatch and tool errors exit 2.
+
+The [verifier](scripts/encoding.py) compares freshly generated proof bytes,
+including the input SHA-256, and runs only regenerated source. The certificate
+covers the supplied public rows, 32-byte suffix and output. Their provenance,
+JSON decoding, source extraction, sampling and execution remain external.
+Use public test records only.
+
 ## What survived a compiler upgrade?
 
 With the same lockfile, Rust 1.95.0 changed all nine packing loops.

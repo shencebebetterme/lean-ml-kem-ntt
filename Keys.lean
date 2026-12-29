@@ -49,7 +49,9 @@ private def check {k : Nat} (x : Inputs k) : IO (List Nat) := do
     throw (IO.userError "vectorized and scalar public key models differ")
   return bytes
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
+  unless args.isEmpty || args == ["--public-rows"] do
+    throw (IO.userError "usage: keys [--public-rows]")
   let stdin ← IO.getStdin
   repeat
     let line ← stdin.getLine
@@ -58,5 +60,12 @@ def main : IO Unit := do
       | throw (IO.userError "bad input")
     let some tc := id.toNat? | throw (IO.userError "bad case")
     let some k := rank.toNat? | throw (IO.userError "bad rank")
-    let bytes ← check (← parse k seed fields)
-    IO.println s!"{tc} {String.intercalate "," (bytes.map toString)}"
+    let x ← parse k seed fields
+    if args.isEmpty then
+      let bytes ← check x
+      IO.println s!"{tc} {String.intercalate "," (bytes.map toString)}"
+    else
+      -- Record public rows before either serializer runs. No expected bytes are read.
+      let rows := Object.Encoder.outputRows x
+      let words := rows.toList.flatMap fun row => row.toList.map BitVec.toNat
+      IO.println s!"{tc} {String.intercalate "," (words.map toString)}"

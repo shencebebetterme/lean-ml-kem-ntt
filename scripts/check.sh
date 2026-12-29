@@ -74,6 +74,7 @@ lake env lean -DwarningAsError=true --run tests/Encoder.lean
 lake env lean -DwarningAsError=true --run tests/Migration.lean
 lake env lean -DwarningAsError=true --run tests/Frame.lean
 lake env lean -DwarningAsError=true --run tests/Window.lean
+python3 tests/encoding.py
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path object/Cargo.toml --check
 cargo clippy --locked --manifest-path object/Cargo.toml -- -D warnings
@@ -98,6 +99,7 @@ else
     python3 scripts/keys.py
     python3 tests/source.py
 fi
+python3 scripts/public_rows.py
 python3 tests/key_controls.py
 printf '%s\n' "$client" | sha256sum --check
 python3 scripts/prepare.py

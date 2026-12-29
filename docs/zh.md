@@ -6,6 +6,23 @@
 每个 16 位字都等于模 3329、模 $X^{256}+1$ 的朴素卷积结果。便携版和
 AVX2 版各有一条端到端定理。
 
+## 核验最后一步公钥编码
+
+[三份公开记录](../examples)把编码前每行 256 个系数与真实 RustCrypto 公钥字节配对。
+[采集脚本](../scripts/public_rows.py)先由不读取预期答案的 Lean 算术模型输出各行，再单独把 Rust 输出与公开 ACVP 样本对照。运行 `python3 scripts/keys.py` 和 `python3 scripts/public_rows.py` 可复现采集，也可以离线复验归档记录。
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 scripts/encoding.py examples/encoding2.json --write "$out/Bytes.lean"
+python3 scripts/encoding.py examples/encoding2.json --verify "$out/Bytes.lean"
+python3 scripts/encoding.py examples/changed-tail.json  # exit 1
+```
+
+[打包定理](../MlKem/Object/PackingReplay.lean)对秩 2、3、4 和任意填充字节，证明两版编译后编码循环的模型满足同一字节规格。内核核对整串相等时退出 0，证明首处差异和两版均不匹配时退出 1，格式、工具或证书错误时退出 2。改变 800 字节样例的最后一个后缀字节，首个差异在下标 799。
+
+[验证脚本](../scripts/encoding.py)逐字节比对含输入 SHA-256 的证书，只运行自行重建的 Lean 源码。证书核对给定的公开系数行、32 字节后缀及输出。输入来源、JSON 解析、源码提取、采样和实际执行均在证明范围外。只使用公开测试记录。
+
 ## 先跑一个能区分测试与证明的实验
 
 在仓库根目录运行 `lake exe witness`。程序把**测试副本**中逆变换第一张短层表
