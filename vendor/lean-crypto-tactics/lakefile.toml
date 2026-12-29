@@ -1,4 +1,4 @@
-name = "lean-crypto-automation"
+name = "lean-crypto-tactics"
 version = "0.1.0"
 defaultTargets = ["CryptoAutomation"]
 

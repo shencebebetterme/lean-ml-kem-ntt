@@ -33,7 +33,7 @@ two pinned archives.
 archive check. Five structural edits must stop extraction. Five other edits
 must reach Lean and fail at the intended theorem. The test elaborates the
 unmodified baseline first. Each modified input is compiled through the
-target theorem with the shared [`#crypto_reject` command](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean).
+target theorem with the shared [`#crypto_reject` command](../vendor/lean-crypto-tactics/CryptoAutomation/Negative.lean).
 The command discards that declaration after inspecting its diagnostics.
 The two program checks must leave unsolved routing goals. The scalar checks
 must exhibit a definitional mismatch, and the table check must have the

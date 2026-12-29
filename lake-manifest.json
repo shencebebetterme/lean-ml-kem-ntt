@@ -3,10 +3,10 @@
  "packages":
  [{"type": "path",
    "scope": "",
-   "name": "«lean-crypto-automation»",
+   "name": "«lean-crypto-tactics»",
    "manifestFile": "lake-manifest.json",
    "inherited": false,
-   "dir": "vendor/lean-crypto-automation",
+   "dir": "vendor/lean-crypto-tactics",
    "copy": false,
    "configFile": "lakefile.toml"}],
  "name": "«ml-kem-ntt»",

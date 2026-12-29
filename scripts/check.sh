@@ -7,13 +7,13 @@ case "${1:-}" in
     *) echo "usage: $0 [--lean|--all]" >&2; exit 2 ;;
 esac
 
-(cd vendor/lean-crypto-automation && sha256sum --quiet -c SHA256SUMS)
+(cd vendor/lean-crypto-tactics && sha256sum --quiet -c SHA256SUMS)
 lake build MlKem +CryptoAutomation.Audit +CryptoAutomation.Negative
 lake env lean -DwarningAsError=true tests/Smoke.lean
 lake env lean -DwarningAsError=true tests/Audit.lean
 # Keep the independent module replay inside the memory budget of a small runner.
 LEAN_NUM_THREADS=1 lake env leanchecker MlKem
-python3 vendor/lean-crypto-automation/scripts/replay.py MlKem tests/nanoda.json \
+python3 vendor/lean-crypto-tactics/scripts/replay.py MlKem tests/nanoda.json \
     MlKem.Object.Witness.first_change MlKem.Object.Witness.unit_differences MlKem.Object.Witness.selected_word \
     MlKem.Object.Witness.edit_core MlKem.Object.Witness.units MlKem.Object.Witness.separates \
     MlKem.Object.Canonical.scanned MlKem.Object.Canonical.correct \

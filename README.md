@@ -1,7 +1,7 @@
-# ML-KEM NTT · From x86-64 bytes to polynomials in Lean
+# Lean ML-KEM NTT
 
 [![Verification](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Compiler upgrade](docs/migration.md) · [Public bytes](docs/public-key.md) · [Trace explorer](docs/trace/)
+[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Compiler upgrade](docs/migration.md) · [Public bytes](docs/public-key.md) · [Trace explorer](docs/trace/) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio)
 
 **Can an inverse NTT pass every basis test and still be wrong?**
 
@@ -143,13 +143,13 @@ The portable probe always runs. Live AVX2 traces require CPU support.
    [trace](tests/negative.py) controls.
 5. [CI](scripts/check.sh) runs the axiom audit and `leanchecker`.
    [Nanoda](https://github.com/ammkrn/nanoda_lib) replays the
-   [checked export](vendor/lean-crypto-automation/scripts/replay.py)
+   [checked export](vendor/lean-crypto-tactics/scripts/replay.py)
    under a [three-axiom allowlist](tests/nanoda.json).
 
 </details>
 
-[Lean Crypto Automation](https://github.com/shencebebetterme/lean-crypto-automation)
+[Lean Crypto Tactics](https://github.com/shencebebetterme/lean-crypto-tactics)
 supplies symbolic execution, a verified cache, word bounds and finite-table
-tactics. A [pinned snapshot](vendor/lean-crypto-automation/UPSTREAM)
+tactics. A [pinned snapshot](vendor/lean-crypto-tactics/UPSTREAM)
 avoids cross-repository credentials. See the [Rust correspondence](docs/source.md)
 and [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final).

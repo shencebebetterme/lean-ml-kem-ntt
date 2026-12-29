@@ -1,4 +1,6 @@
-# 用一个乘法等式读懂整个项目
+# Lean ML-KEM NTT · ML-KEM 数论变换
+
+[Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio/blob/main/README.zh-CN.md)
 
 把两个任意的 256 项多项式送进 NTT，做基乘，再逆变换。项目证明了最终
 每个 16 位字都等于模 3329、模 $X^{256}+1$ 的朴素卷积结果。便携版和
@@ -199,5 +201,5 @@ Nanoda 内核重放关键结论。完整检查使用两版 Rust 和 GNU binutils
 运行 `python3 tests/source.py --proof-tests` 可以重做十项源码变更测试。
 其中五项在提取阶段被拒绝，另外五项分别在蝶形、乘加、重排位置、正变换
 和逆变换的定理处失败。测试会先重新编译未经改动的对照组，再由共用库的
-[`#crypto_reject`](../vendor/lean-crypto-automation/CryptoAutomation/Negative.lean)
+[`#crypto_reject`](../vendor/lean-crypto-tactics/CryptoAutomation/Negative.lean)
 核对每一项失败的类别，并排除超时、编译错误和意外成功。

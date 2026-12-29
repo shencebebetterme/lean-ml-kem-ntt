@@ -86,7 +86,7 @@ components on the decoded data.
    uses an upper bound of four pairs and canonical inputs. The result is
    [`Object.dot_correct`](../MlKem/Object/Refinement.lean).
 
-The shared [read checker](../vendor/lean-crypto-automation/CryptoAutomation/Access.lean)
+The shared [read checker](../vendor/lean-crypto-tactics/CryptoAutomation/Access.lean)
 validates the initialized slots and the width of every modeled lane read
 in each region. It also checks each of the accumulator's three segments,
 using the inputs described by their boundaries. Constant propagation of
@@ -274,10 +274,10 @@ literal rows as input, and the Rust reader does not prove ISA semantics.
    by one round gives that coefficient. It justifies commuting addition and
    multiplication, adding the negative Barrett constant and implementing
    Montgomery scaling with shifts by 9 and 7.
-4. [The shared symbolic evaluator](../vendor/lean-crypto-automation/CryptoAutomation/Symbolic.lean)
+4. [The shared symbolic evaluator](../vendor/lean-crypto-tactics/CryptoAutomation/Symbolic.lean)
    tries those names after each operation. An expression can be replaced
    only after comparison with the proved expansion. The guess function
-   needs no correctness assumption. [Caching](../vendor/lean-crypto-automation/CryptoAutomation/Replay.lean)
+   needs no correctness assumption. [Caching](../vendor/lean-crypto-tactics/CryptoAutomation/Replay.lean)
    preserves every register read, including indices outside its window.
 5. [The certificate](../MlKem/Object/Certificate.lean) checks the even
    and odd indices separately to bound peak memory. All 512 position
