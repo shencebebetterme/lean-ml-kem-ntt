@@ -57,3 +57,8 @@ import MlKem
 #print axioms MlKem.Object.SsePack.loop_eq
 #print axioms MlKem.Object.SsePack.serialize_eq
 #print axioms MlKem.Object.SsePack.publicBytes_correct
+#print axioms MlKem.Vectored.sound
+#print axioms MlKem.Vectored.complete
+#print axioms MlKem.Vectored.Delivery.positions
+#print axioms MlKem.Vectored.Delivery.cell
+#print axioms MlKem.Vectored.Delivery.cut

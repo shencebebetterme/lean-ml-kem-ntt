@@ -65,7 +65,9 @@ python3 vendor/lean-crypto-tactics/scripts/replay.py MlKem tests/nanoda.json \
     MlKem.AVX2.schedule_slot MlKem.AVX2.layout_inverse \
     MlKem.Source.Simd.forwardTrace_agree MlKem.Source.Simd.forwardTrace_coefficient \
     MlKem.Source.Simd.inverseTrace_difference MlKem.Source.Simd.inverseTrace_coefficient \
-    MlKem.Source.Simd.inverseMidpoint_rep MlKem.Source.Simd.product_correct
+    MlKem.Source.Simd.inverseMidpoint_rep MlKem.Source.Simd.product_correct \
+    MlKem.Vectored.sound MlKem.Vectored.complete MlKem.Vectored.Delivery.positions \
+    MlKem.Vectored.Delivery.cell MlKem.Vectored.Delivery.cut
 
 lake env lean -DwarningAsError=true --run tests/Object.lean
 lake env lean -DwarningAsError=true --run tests/ProductObject.lean
@@ -75,6 +77,8 @@ lake env lean -DwarningAsError=true --run tests/Migration.lean
 lake env lean -DwarningAsError=true --run tests/Frame.lean
 lake env lean -DwarningAsError=true --run tests/Window.lean
 python3 tests/encoding.py
+lake env lean --trust=0 -DwarningAsError=true tests/Vectored.lean
+python3 -S tests/vectored.py
 if [[ ${1:-} == --lean ]]; then exit 0; fi
 cargo fmt --manifest-path object/Cargo.toml --check
 cargo clippy --locked --manifest-path object/Cargo.toml -- -D warnings

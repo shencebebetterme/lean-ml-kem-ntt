@@ -27,6 +27,31 @@ python3 scripts/encoding.py examples/changed-tail.json  # exit 1
 
 [验证脚本](../scripts/encoding.py)逐字节比对含输入 SHA-256 的证书，只运行自行重建的 Lean 源码。证书核对给定的公开系数行、32 字节后缀及输出。输入来源、JSON 解析、源码提取、采样和实际执行均在证明范围外。只使用公开测试记录。
 
+## 读写计数相同，为什么文件仍错了 27 个字节？
+
+两次 Linux 运行都用 `pwritev` 写入 **743 + 59 字节**，用 `preadv`
+读回 **1 + 410 + 391 字节**，随后到达文件末尾。[其中一次](../examples/vectored/retry.json)
+在短写后重试，应用把源缓冲区起点提前了一个字节。文件和读回结果完全一致，
+但与预期数据帧相比，从偏移 743 开始有 **27 个字节**不同。
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 -S scripts/vectored.py examples/vectored/body.json --write "$out/Frame.lean"
+python3 -S scripts/vectored.py examples/vectored/body.json --verify "$out/Frame.lean"
+python3 -S scripts/vectored.py examples/vectored/header.json
+python3 -S scripts/vectored.py examples/vectored/retry.json  # 退出码 1
+```
+
+[Lean 定理](../MlKem/Vectored.lean)证明每个文件位置按序传输一次、向量内部任意断点的前缀一致、
+读取范围外的标记字节不变，并证明按大端长度解码后保留任意后续字节。
+[第二份正例](../examples/vectored/header.json)把两字节的长度字段拆到两次写入中。
+应用数据帧只把现有公开记录当作普通字节。定理信任观测和 JSON 解码，
+不覆盖 Linux 实现和载荷本身的含义。
+
+[复采、输入限制与拒绝证书](vectored.md) ·
+[Linux 采集脚本](../scripts/capture_vectored.py) · [离线测试](../tests/vectored.py)
+
 ## 先跑一个能区分测试与证明的实验
 
 在仓库根目录运行 `lake exe witness`。程序把**测试副本**中逆变换第一张短层表

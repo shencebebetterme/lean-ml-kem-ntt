@@ -81,6 +81,33 @@ covers the supplied public rows, 32-byte suffix and output. Their provenance,
 JSON decoding, source extraction, sampling and execution remain external.
 Use public test records only.
 
+## Can all the byte counts agree after a bad retry?
+
+Two Linux runs wrote **743 + 59 bytes** and read **1 + 410 + 391 bytes**
+before EOF. In [one run](examples/vectored/retry.json) the application
+resumed a short `pwritev` one byte early in the source buffer. The file
+and the `preadv` readback agree with each other. Both differ from the
+intended frame at **27 positions**, starting at offset 743.
+
+```sh
+lake build
+out=$(mktemp -d)
+python3 -S scripts/vectored.py examples/vectored/body.json --write "$out/Frame.lean"
+python3 -S scripts/vectored.py examples/vectored/body.json --verify "$out/Frame.lean"
+python3 -S scripts/vectored.py examples/vectored/header.json
+python3 -S scripts/vectored.py examples/vectored/retry.json  # exit 1
+```
+
+[The proof](MlKem/Vectored.lean) covers every transferred position, cuts
+inside vectors, untouched read capacity and decoding a big-endian length
+with arbitrary following bytes. A [second success](examples/vectored/header.json)
+splits the two-byte length itself. This application format treats the archived
+public bytes as opaque data. The theorem assumes the observations and
+decoding of the JSON. It makes no claim about Linux or the payload's meaning.
+
+[Capture, input limits and refusal certificates](docs/vectored.md) ·
+[Linux capture](scripts/capture_vectored.py) · [Offline tests](tests/vectored.py)
+
 ## A regression test for the inverse transform
 
 **Can an inverse NTT pass every basis test and still be wrong?**
