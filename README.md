@@ -1,6 +1,6 @@
 # ML-KEM NTT · From x86-64 bytes to polynomials in Lean
 
-[![Verification](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/rustcrypto-ml-kem-ntt-lean/actions/workflows/ci.yml)
+[![Verification](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml)
 [中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Compiler upgrade](docs/migration.md) · [Public bytes](docs/public-key.md) · [Trace explorer](docs/trace/)
 
 **Can an inverse NTT pass every basis test and still be wrong?**
