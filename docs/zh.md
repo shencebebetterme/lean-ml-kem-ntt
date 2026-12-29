@@ -1,10 +1,14 @@
 # Lean ML-KEM NTT · ML-KEM 数论变换
 
-[Lean 项目目录](https://github.com/shencebebetterme/lean-portfolio/blob/main/README.zh-CN.md)
+[LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
 
 把两个任意的 256 项多项式送进 NTT，做基乘，再逆变换。项目证明了最终
 每个 16 位字都等于模 3329、模 $X^{256}+1$ 的朴素卷积结果。便携版和
 AVX2 版各有一条端到端定理。
+
+项目还核对公钥序列化结果，可用 RustCrypto 的公开字节记录复验。
+
+[复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-kem-ntt)
 
 ## 核验最后一步公钥编码
 

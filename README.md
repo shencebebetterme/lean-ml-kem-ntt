@@ -1,25 +1,11 @@
 # Lean ML-KEM NTT
 
 [![Verification](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Compiler upgrade](docs/migration.md) · [Public bytes](docs/public-key.md) · [Trace explorer](docs/trace/) · [Lean Portfolio](https://github.com/shencebebetterme/lean-portfolio)
+[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Compiler upgrade](docs/migration.md) · [Public bytes](docs/public-key.md) · [Trace explorer](docs/trace/) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
 
-**Can an inverse NTT pass every basis test and still be wrong?**
+This Lean 4 library verifies the functional correctness of polynomial multiplication in the modeled portable and AVX2 implementations of ML-KEM. It also checks public key serialization against recorded RustCrypto bytes.
 
-Change one word in a test copy of RustCrypto’s inverse table. Lean proves
-that [all 256 unit inputs still agree](MlKem/Object/Edited.lean).
-Now try $161X^2$. Lean proves that
-[exactly 64 outputs change](MlKem/Object/Separation.lean).
-
-[![Changing the inverse table word 1628 to 1629 in a test copy changes 64 outputs on 161 times X squared. Output 2 goes from 1617 to 1591.](docs/witness.svg)](docs/object.md)
-
-```sh
-lake exe witness
-```
-
-Run the [experiment](Witness.lean) with [elan](https://github.com/leanprover/elan).
-No Rust build or AVX2 CPU is required. [Why 161?](MlKem/Object/Witness.lean)
-It is the first nonnegative operand that changes the signed high product
-for these two table words. The edit is synthetic and local to the demo.
+[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-kem-ntt)
 
 ## What the original code computes
 
@@ -94,6 +80,26 @@ including the input SHA-256, and runs only regenerated source. The certificate
 covers the supplied public rows, 32-byte suffix and output. Their provenance,
 JSON decoding, source extraction, sampling and execution remain external.
 Use public test records only.
+
+## A regression test for the inverse transform
+
+**Can an inverse NTT pass every basis test and still be wrong?**
+
+Change one word in a test copy of RustCrypto’s inverse table. Lean proves
+that [all 256 unit inputs still agree](MlKem/Object/Edited.lean).
+Now try $161X^2$. Lean proves that
+[exactly 64 outputs change](MlKem/Object/Separation.lean).
+
+[![Changing the inverse table word 1628 to 1629 in a test copy changes 64 outputs on 161 times X squared. Output 2 goes from 1617 to 1591.](docs/witness.svg)](docs/object.md)
+
+```sh
+lake exe witness
+```
+
+Run the [experiment](Witness.lean) with [elan](https://github.com/leanprover/elan).
+No Rust build or AVX2 CPU is required. [Why 161?](MlKem/Object/Witness.lean)
+It is the first nonnegative operand that changes the signed high product
+for these two table words. The edit is synthetic and local to the demo.
 
 ## What survived a compiler upgrade?
 
