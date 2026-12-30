@@ -1,13 +1,75 @@
 # Lean ML-KEM NTT
 
-[![Verification](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml/badge.svg)](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml)
-[中文导读](docs/zh.md) · [Product theorem](MlKem/Object/Refinement.lean) · [Compiler upgrade](docs/migration.md) · [Public bytes](docs/public-key.md) · [Trace explorer](docs/trace/) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+Verify polynomial multiplication in models of portable and AVX2 ML-KEM code, then check the delivery of public bytes.
+
+[中文导读](docs/zh.md) · [Vectored I/O guide](docs/vectored.md) · [Public bytes](docs/public-key.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+
+> **A retry started one byte early. All 802 bytes came back, but 27 differed from the original frame.**
+
+After a short `pwritev`, the application resumed at the correct file offset using the wrong buffer slice.
+Use the Linux captures to check both the write and the `preadv` readback against the frame built from
+[public ML-KEM bytes](examples/encoding2.json).
+
+## Can all the byte counts agree after a bad retry?
+
+With Lean 4.35.0, Lake and Python 3.10+ installed, run the [offline checker](scripts/vectored.py)
+from the repository root. The archived calls require no Rust build or extra Python packages.
+
+```sh
+lake build MlKem.Vectored
+python3 -S scripts/vectored.py examples/vectored/body.json
+
+# Counterexample, expected exit 1
+python3 -S scripts/vectored.py examples/vectored/retry.json
+```
+
+The application prefixes the 800-byte payload with a two-byte big-endian length.
+Both runs report `writeCounts` of `[743, 59]` and `readCounts` of `[1, 410, 391, 0]`.
+The last read checks for EOF.
+
+| Linux capture | First slice on retry | First file difference | `fileDifferences` | Exit |
+| --- | --- | --- | ---: | ---: |
+| [Correct retry](examples/vectored/body.json) | `view[229:256]` | None | 0 | 0 |
+| [Early retry](examples/vectored/retry.json) | `view[228:255]` | Offset 743, expected 174, got 129 | 27 | 1 |
+
+The JSON reports `write_bytes` at `call=1`, **the second write**.
+The first 743 bytes include the length, two full 256-byte buffers and 229 bytes of
+the next buffer. Resume at file offset 743 **and** index 229 in that buffer.
+The [injected error](scripts/capture_vectored.py) keeps the slice length at 27 and
+leaves the final 32-byte buffer intact. The file and the `preadv` readback agree on all 802 bytes.
+
+### Save the proof and try a split header
+
+```sh
+lake build MlKem.Vectored
+out=$(mktemp -d)
+python3 -S scripts/vectored.py examples/vectored/body.json --write "$out/Frame.lean"
+python3 -S scripts/vectored.py examples/vectored/body.json --verify "$out/Frame.lean"
+python3 -S scripts/vectored.py examples/vectored/header.json
+```
+
+The [split header](examples/vectored/header.json) puts one byte of the length in each
+write. It passes with `writeCounts` of `[1, 1185]`. Exit 0 certifies lossless delivery.
+Exit 1 certifies a violation. For the early retry, `VectoredReplay.sameCopies` proves that
+the written bytes, file and readback agree, while `changedRead` proves the read byte at
+offset 743 differs from the source. Exit 2 covers invalid input, a mismatched certificate
+or a file or tool error.
+
+[Lean](MlKem/Vectored.lean) proves that a passing trace covers each position in order,
+including prefixes ending inside a vector. It checks the final marker values in unused
+read space and proves that decoding preserves any bytes following the frame.
+The model assumes successful sequential operations on one regular file and trusts
+capture and JSON decoding. It treats the payload as opaque bytes and leaves the Linux
+implementation outside the proof.
+
+[Capture, input limits and refusal certificates](docs/vectored.md) ·
+[Linux capture](scripts/capture_vectored.py) · [Offline tests](tests/vectored.py)
+
+## What the original code computes
 
 This Lean 4 library verifies the functional correctness of polynomial multiplication in the modeled portable and AVX2 implementations of ML-KEM. It also checks public key serialization against recorded RustCrypto bytes.
 
-[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-kem-ntt)
-
-## What the original code computes
+[Product theorem](MlKem/Object/Refinement.lean) · [Compiler upgrade](docs/migration.md) · [Trace explorer](docs/trace/)
 
 For **every pair of 256-coefficient polynomials modulo 3329**, the
 decoded pipeline computes [schoolbook multiplication](MlKem/Product.lean)
@@ -81,33 +143,6 @@ covers the supplied public rows, 32-byte suffix and output. Their provenance,
 JSON decoding, source extraction, sampling and execution remain external.
 Use public test records only.
 
-## Can all the byte counts agree after a bad retry?
-
-Two Linux runs wrote **743 + 59 bytes** and read **1 + 410 + 391 bytes**
-before EOF. In [one run](examples/vectored/retry.json) the application
-resumed a short `pwritev` one byte early in the source buffer. The file
-and the `preadv` readback agree with each other. Both differ from the
-intended frame at **27 positions**, starting at offset 743.
-
-```sh
-lake build
-out=$(mktemp -d)
-python3 -S scripts/vectored.py examples/vectored/body.json --write "$out/Frame.lean"
-python3 -S scripts/vectored.py examples/vectored/body.json --verify "$out/Frame.lean"
-python3 -S scripts/vectored.py examples/vectored/header.json
-python3 -S scripts/vectored.py examples/vectored/retry.json  # exit 1
-```
-
-[The proof](MlKem/Vectored.lean) covers every transferred position, cuts
-inside vectors, untouched read capacity and decoding a big-endian length
-with arbitrary following bytes. A [second success](examples/vectored/header.json)
-splits the two-byte length itself. This application format treats the archived
-public bytes as opaque data. The theorem assumes the observations and
-decoding of the JSON. It makes no claim about Linux or the payload's meaning.
-
-[Capture, input limits and refusal certificates](docs/vectored.md) ·
-[Linux capture](scripts/capture_vectored.py) · [Offline tests](tests/vectored.py)
-
 ## A regression test for the inverse transform
 
 **Can an inverse NTT pass every basis test and still be wrong?**
@@ -117,7 +152,7 @@ that [all 256 unit inputs still agree](MlKem/Object/Edited.lean).
 Now try $161X^2$. Lean proves that
 [exactly 64 outputs change](MlKem/Object/Separation.lean).
 
-[![Changing the inverse table word 1628 to 1629 in a test copy changes 64 outputs on 161 times X squared. Output 2 goes from 1617 to 1591.](docs/witness.svg)](docs/object.md)
+[Compare the 64 changed positions](docs/witness.svg) · [Read the object-code proof](docs/object.md)
 
 ```sh
 lake exe witness
@@ -153,7 +188,7 @@ timing, hashing, sampling and full KEM correctness.
 
 ## Watch two correct implementations disagree
 
-[![Recorded inverse stage 3 at register 2 lane 5](docs/trace/preview.png)](docs/trace/)
+[Explore the recorded stages](docs/trace/) · [Stage 3, register 2, lane 5](docs/trace/preview.png)
 
 At coefficient 37 the AVX2 path keeps −456 + (−1230) = **−1686**.
 The portable path reduces the sum to **1643**. Both words represent the
@@ -168,6 +203,10 @@ models. The object proof checks the completed cores, allowing compiler
 scheduling to interleave layers.
 
 ## Reproduce
+
+[Manual verification workflow](https://github.com/shencebebetterme/lean-ml-kem-ntt/actions/workflows/ci.yml)
+
+[Replay a proof](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-kem-ntt)
 
 The full check uses Linux x86-64, elan, Python 3.10+, [rustup](https://rustup.rs/)
 and GNU binutils. Lean 4.35.0 and Rust 1.94.0 are pinned. The full run

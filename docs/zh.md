@@ -1,16 +1,71 @@
 # Lean ML-KEM NTT · ML-KEM 数论变换
 
-[LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
+验证 ML-KEM 可移植实现与 AVX2 实现模型的多项式乘法，检查公开字节如何交付给调用方。
+
+[English](../README.md) · [向量读写手册](vectored.md) · [公钥字节](public-key.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
+
+> **重试时缓冲区起点提前了一个字节。802 个字节全部读回，其中 27 个与原帧不符。**
+
+一次 `pwritev` 短写后，应用找对了文件偏移，却选错了缓冲区切片。用这两份 Linux 记录，
+可以把写入内容和 `preadv` 读回结果分别与 [ML-KEM 公开字节](../examples/encoding2.json)组成的原帧逐字节比对。
+
+## 读写计数相同，为什么文件仍错了 27 个字节？
+
+装好 Lean 4.35.0、Lake 和 Python 3.10 或更新版本后，在仓库根目录运行
+[离线检查器](../scripts/vectored.py)。复验归档调用记录只用 Python 标准库，无需编译 Rust。
+
+```sh
+lake build MlKem.Vectored
+python3 -S scripts/vectored.py examples/vectored/body.json
+
+# 反例，预期退出码 1
+python3 -S scripts/vectored.py examples/vectored/retry.json
+```
+
+应用在 800 字节的载荷前加上两字节的大端长度头。
+两次运行的 `writeCounts` 都是 `[743, 59]`，`readCounts` 都是 `[1, 410, 391, 0]`。
+最后一次读取确认文件已到末尾。
+
+| Linux 记录 | 重试时的首个切片 | 文件首处差异 | `fileDifferences` | 退出码 |
+| --- | --- | --- | ---: | ---: |
+| [正确续写](../examples/vectored/body.json) | `view[229:256]` | 无 | 0 | 0 |
+| [提前一字节](../examples/vectored/retry.json) | `view[228:255]` | 偏移 743，应为 174，实为 129 | 27 | 1 |
+
+输出中的 `write_bytes` 指向 `call=1`，即**第二次写入**。
+前 743 字节包括长度头、两个完整的 256 字节缓冲区，以及下一个缓冲区的前 229 字节。
+重试时文件偏移应为 743，缓冲区内的起始下标应为 229。[采集脚本注入的错误](../scripts/capture_vectored.py)
+保留了切片原有的 27 字节长度，最后一个 32 字节缓冲区也没有改变。文件内容和 `preadv` 读回的 802 字节完全一致。
+
+### 保存证书，再试一次帧头短写
+
+```sh
+lake build MlKem.Vectored
+out=$(mktemp -d)
+python3 -S scripts/vectored.py examples/vectored/body.json --write "$out/Frame.lean"
+python3 -S scripts/vectored.py examples/vectored/body.json --verify "$out/Frame.lean"
+python3 -S scripts/vectored.py examples/vectored/header.json
+```
+
+[帧头短写样例](../examples/vectored/header.json)把长度头的两个字节分两次写入，
+`writeCounts` 为 `[1, 1185]`，检查通过。退出码 0 表示已证明传输无损，1 表示已证明违反传输约定。
+对于提前一字节的重试，`VectoredReplay.sameCopies` 证明实际写入的字节、文件内容和读回结果一致，
+`changedRead` 证明偏移 743 处读回的字节与原帧不同。退出码 2 表示输入格式、证书匹配、文件或工具错误。
+
+[Lean 定理](../MlKem/Vectored.lean)证明通过检查的记录按序覆盖每个位置，断点落在向量内部时前缀也一致。
+它还核对未用读缓冲区的标记字节终值，并证明解帧会保留任意后续字节。
+模型只覆盖单个普通文件上按顺序执行且成功的调用，信任采集和 JSON 解码。
+证明仅核对原始字节，不覆盖 Linux 实现或载荷含义。
+
+[复采、输入限制与拒绝证书](vectored.md) ·
+[Linux 采集脚本](../scripts/capture_vectored.py) · [离线测试](../tests/vectored.py)
+
+## 核验最后一步公钥编码
 
 把两个任意的 256 项多项式送进 NTT，做基乘，再逆变换。项目证明了最终
 每个 16 位字都等于模 3329、模 $X^{256}+1$ 的朴素卷积结果。便携版和
 AVX2 版各有一条端到端定理。
 
 项目还核对公钥序列化结果，可用 RustCrypto 的公开字节记录复验。
-
-[复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-kem-ntt)
-
-## 核验最后一步公钥编码
 
 [三份公开记录](../examples)把编码前每行 256 个系数与真实 RustCrypto 公钥字节配对。
 [采集脚本](../scripts/public_rows.py)先由不读取预期答案的 Lean 算术模型输出各行，再单独把 Rust 输出与公开 ACVP 样本对照。运行 `python3 scripts/keys.py` 和 `python3 scripts/public_rows.py` 可复现采集，也可以离线复验归档记录。
@@ -27,31 +82,6 @@ python3 scripts/encoding.py examples/changed-tail.json  # exit 1
 
 [验证脚本](../scripts/encoding.py)逐字节比对含输入 SHA-256 的证书，只运行自行重建的 Lean 源码。证书核对给定的公开系数行、32 字节后缀及输出。输入来源、JSON 解析、源码提取、采样和实际执行均在证明范围外。只使用公开测试记录。
 
-## 读写计数相同，为什么文件仍错了 27 个字节？
-
-两次 Linux 运行都用 `pwritev` 写入 **743 + 59 字节**，用 `preadv`
-读回 **1 + 410 + 391 字节**，随后到达文件末尾。[其中一次](../examples/vectored/retry.json)
-在短写后重试，应用把源缓冲区起点提前了一个字节。文件和读回结果完全一致，
-但与预期数据帧相比，从偏移 743 开始有 **27 个字节**不同。
-
-```sh
-lake build
-out=$(mktemp -d)
-python3 -S scripts/vectored.py examples/vectored/body.json --write "$out/Frame.lean"
-python3 -S scripts/vectored.py examples/vectored/body.json --verify "$out/Frame.lean"
-python3 -S scripts/vectored.py examples/vectored/header.json
-python3 -S scripts/vectored.py examples/vectored/retry.json  # 退出码 1
-```
-
-[Lean 定理](../MlKem/Vectored.lean)证明每个文件位置按序传输一次、向量内部任意断点的前缀一致、
-读取范围外的标记字节不变，并证明按大端长度解码后保留任意后续字节。
-[第二份正例](../examples/vectored/header.json)把两字节的长度字段拆到两次写入中。
-应用数据帧只把现有公开记录当作普通字节。定理信任观测和 JSON 解码，
-不覆盖 Linux 实现和载荷本身的含义。
-
-[复采、输入限制与拒绝证书](vectored.md) ·
-[Linux 采集脚本](../scripts/capture_vectored.py) · [离线测试](../tests/vectored.py)
-
 ## 先跑一个能区分测试与证明的实验
 
 在仓库根目录运行 `lake exe witness`。程序把**测试副本**中逆变换第一张短层表
@@ -59,7 +89,7 @@ python3 -S scripts/vectored.py examples/vectored/retry.json  # 退出码 1
 结果相同。把输入换成 $161X^2$，第 2 项从 1617 变成 1591，共有 64 项变化。
 这是一项人为构造的回归测试。
 
-[![单位向量全部相同，一个系数取 161 时有 64 个位置不同](witness.svg)](object.md)
+[查看 64 个差异位置](witness.svg) · [阅读目标代码证明](object.md)
 
 原因在有符号乘法的高 16 位。差分操作数取 −1、0、1 时，两种乘数的高半字
 完全相同。[Lean 证明](../MlKem/Object/Witness.lean)了第一次产生差异的非负操作数
@@ -226,6 +256,8 @@ AVX2 直接保留 −456 与 −1230 的和 −1686，便携版则约减为 1643
    项目不覆盖一般内存安全、NEON 或侧信道。
 
 ## 复现与定位
+
+[复验命令与证明](https://github.com/shencebebetterme/LeanFactory/blob/main/PROJECTS.md#lean-ml-kem-ntt)
 
 ```sh
 scripts/check.sh --lean
