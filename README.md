@@ -2,7 +2,7 @@
 
 Verify polynomial multiplication in models of portable and AVX2 ML-KEM code, then check the delivery of public bytes.
 
-[中文导读](docs/zh.md) · [Vectored I/O guide](docs/vectored.md) · [Public bytes](docs/public-key.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
+[中文导读](docs/zh.md) · [Vectored I/O guide](docs/vectored.md) · [Public bytes](docs/public-key.md) · [Hexagon paper](https://hexagonmath.org/2612.12391v1) · [BibTeX](#citation) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory)
 
 > **A retry started one byte early. All 802 bytes came back, but 27 differed from the original frame.**
 
@@ -255,3 +255,24 @@ supplies symbolic execution, a verified cache, word bounds and finite-table
 tactics. A [pinned snapshot](vendor/lean-crypto-tactics/UPSTREAM)
 avoids cross-repository credentials. See the [Rust correspondence](docs/source.md)
 and [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final).
+
+## Citation
+
+Ce Shen. [Reusing RustCrypto ML-KEM Proofs Across Compiler Builds with lean-ml-kem-ntt](https://hexagonmath.org/2612.12391v1). Hexagon, 2026.
+
+[PDF](https://hexagonmath.org/pdf/2612.12391v1) · [Download BibTeX](https://hexagonmath.org/api/bibtex/2612.12391v1)
+
+```bibtex
+@misc{hexagon:2612.12391v1,
+  title={{Reusing RustCrypto ML-KEM Proofs Across Compiler Builds
+          with lean-ml-kem-ntt}},
+  author={{Ce Shen}},
+  key={hexagon:2612.12391v1},
+  howpublished={Hexagon preprint hexagon:2612.12391v1},
+  year={2026},
+  note={Contributor credit: Ce Shen. Text origin: Primarily AI-generated.
+        All parts of this contribution have been checked and understood by a human.
+        Declared AI tools: OpenAI generative AI tool (AI)},
+  url={https://hexagonmath.org/2612.12391v1}
+}
+```

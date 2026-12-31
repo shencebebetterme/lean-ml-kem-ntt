@@ -2,7 +2,7 @@
 
 验证 ML-KEM 可移植实现与 AVX2 实现模型的多项式乘法，检查公开字节如何交付给调用方。
 
-[English](../README.md) · [向量读写手册](vectored.md) · [公钥字节](public-key.md) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
+[English](../README.md) · [向量读写手册](vectored.md) · [公钥字节](public-key.md) · [Hexagon 论文](https://hexagonmath.org/2612.12391v1) · [BibTeX](#引用) · [LeanFactory](https://github.com/shencebebetterme/LeanFactory/blob/main/README.zh-CN.md)
 
 > **重试时缓冲区起点提前了一个字节。802 个字节全部读回，其中 27 个与原帧不符。**
 
@@ -281,3 +281,24 @@ Nanoda 内核重放关键结论。完整检查使用两版 Rust 和 GNU binutils
 和逆变换的定理处失败。测试会先重新编译未经改动的对照组，再由共用库的
 [`#crypto_reject`](../vendor/lean-crypto-tactics/CryptoAutomation/Negative.lean)
 核对每一项失败的类别，并排除超时、编译错误和意外成功。
+
+## 引用
+
+Ce Shen，[《Reusing RustCrypto ML-KEM Proofs Across Compiler Builds with lean-ml-kem-ntt》](https://hexagonmath.org/2612.12391v1)，Hexagon，2026 年。
+
+[PDF](https://hexagonmath.org/pdf/2612.12391v1) · [下载 BibTeX](https://hexagonmath.org/api/bibtex/2612.12391v1)
+
+```bibtex
+@misc{hexagon:2612.12391v1,
+  title={{Reusing RustCrypto ML-KEM Proofs Across Compiler Builds
+          with lean-ml-kem-ntt}},
+  author={{Ce Shen}},
+  key={hexagon:2612.12391v1},
+  howpublished={Hexagon preprint hexagon:2612.12391v1},
+  year={2026},
+  note={Contributor credit: Ce Shen. Text origin: Primarily AI-generated.
+        All parts of this contribution have been checked and understood by a human.
+        Declared AI tools: OpenAI generative AI tool (AI)},
+  url={https://hexagonmath.org/2612.12391v1}
+}
+```
